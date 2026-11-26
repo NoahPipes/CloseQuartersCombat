@@ -1,5 +1,21 @@
 # Milestone progress and requirement status
 
+## Summary
+
+All milestones M0–M10 are implemented, plus the owner-requested human-play mode. Every MUST and
+SHOULD requirement is implemented and covered by tests, with these exceptions and notes:
+
+| Item | Status |
+|---|---|
+| PERF-01 single-thread target (160k ticks/s) | Measured about 145–165k ticks/s on a shared 2.1 GHz VM core with the default config (documented per PERF-01's "or document the measured figure and the bottleneck"); bottleneck: sensing, then network and movement |
+| VIZ-01 60 fps on a mid-range laptop | Implemented; cannot be measured in headless CI (software WebGL). Needs a manual check in a browser |
+| M7 "a real 5-hour session completes and resumes on Hellbender" | Not run (needs the cluster). Time budget, signals, checkpoints and resume are tested locally; Slurm scripts and `docs/HELLBENDER.md` are provided |
+| BUL-07 (COULD) ricochets and wall penetration | Not implemented (deferred, as the spec allows) |
+| WPN-06, NN-07, VIZ-10, DATA-06 (COULD) | Implemented |
+| TST-04 learning sanity checks | Recorded in the README; the quick check uses the optional baseline curriculum (`ga.baseline_matches`), see `docs/DECISIONS.md` |
+
+Requirement IDs by milestone, with evidence, follow.
+
 Each milestone lists the requirement IDs it satisfies and the tests that verify them.
 Commands are run from `sim/` unless noted.
 
