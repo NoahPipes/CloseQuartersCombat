@@ -1,0 +1,9 @@
+/sim/target/
+/viz/node_modules/
+/viz/dist/
+/viz/test-results/
+/viz/playwright-report/
+/runs/
+/sim/runs/
+*.tmp
+.DS_Store

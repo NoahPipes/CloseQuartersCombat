@@ -1,0 +1,25 @@
+[package]
+name = "cqc-sim"
+description = "CloseQuartersCombat simulator / trainer CLI"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "cqc-sim"
+path = "src/main.rs"
+
+[dependencies]
+cqc-core = { path = "../cqc-core" }
+serde.workspace = true
+serde_json.workspace = true
+toml.workspace = true
+flate2.workspace = true
+clap = { version = "4", features = ["derive"] }
+rayon = "1"
+signal-hook = "0.3"
+png = "0.17"
+crc32fast = "1"
+
+[dev-dependencies]
+tempfile = "3"

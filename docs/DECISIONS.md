@@ -1,0 +1,51 @@
+# Implementation decisions
+
+This file records how the open questions (SPEC Section 23), the assumptions (Section 24)
+and a few gaps or contradictions in the specification were resolved during implementation.
+Everything listed here is configurable unless stated otherwise.
+
+## Owner answers applied (SPEC 23)
+
+| Q | Answer | Where applied |
+|---|--------|---------------|
+| 1 Arena size | 100 x 100 tiles of 1 m | `map.grid_size = 100` default |
+| 2 Symmetry | 180° rotation | `map.symmetry = "rotate180"` default |
+| 6 Sensing | Sector mode is the default | `sensors.mode = "sectors"` default |
+| 7 Memory | Recurrent memory allowed | `sensors.extra.memory = 4` default (SPEC 11.4 default k) |
+| 10 Double-ringed soldier | Ignore | Only a normal selection ring is drawn |
+| 12 Hosting | GitHub Pages | `.github/workflows/pages.yml` publishes `viz/dist` |
+| 13 Human play | Wanted | Human-play mode in the visualizer, running the same Rust core compiled to WebAssembly |
+
+Questions 3, 4, 5, 8, 9, 11 were not answered, so the spec defaults stand
+(45 spare rounds, friendly fire on, dead teammates count as 0 HP, hearing through walls,
+default fitness weights, red hit puffs with a "reduce gore" toggle).
+
+## Consequences of the 100 x 100 arena
+
+* **Match length.** SPEC 12.1 says the 90 s limit "should be based on arena size (original was 30 m x 30 m)".
+  `match.max_duration_s = 0` (default) means `match.duration_s_per_arena_m * arena side` = 3 s/m,
+  which gives 90 s for 30 m and 300 s for 100 m. Set `max_duration_s` to a positive number to override.
+* **Spawn zones.** Columns 1..=3 (Blue) and 96..=98 (Red); 10 soldiers spread evenly down the zone centre.
+* **Replay positions.** The v1 frame stores positions as u16. At 1 mm units that only covers 65.535 m,
+  so the header carries `position_unit_m` (1 mm for arenas up to 65 m, 2 mm for 100 m, chosen automatically).
+  Every position in frames and events is `u16 * position_unit_m`. Readers that do not know the field use 0.001.
+* **Sensor range** stays at 40 m (realistic pistol engagement distance); wall rays beyond 40 m read 0 closeness.
+* `configs/quick_test.toml` uses the original 30 x 30 arena so the learning sanity check finishes in minutes.
+
+## Gaps and contradictions resolved
+
+* **RNG.** Xoshiro256++ (the algorithm named in SPEC 4.1) is implemented in `cqc-core/src/rng.rs`
+  instead of pulling in `rand_xoshiro`, so the exact state is trivially saved in checkpoints and the
+  stream is identical in the WebAssembly build. Verified against the reference vector.
+* **Self-hits.** BUL-04 says the shooter can never hit themselves; the shooter is excluded for the
+  bullet's whole life (equivalent to "first tick only" because there are no ricochets).
+* **Sector mode walls.** Sector mode (9.8) changes how enemy and friend values are found; wall values
+  remain thin rays because walls have no gaps between rays.
+* **Debug channel inputs** are encoded as u8 (value x 255, clamped to [0, 1]) as specified. Memory
+  inputs can be negative; their exact values are the previous tick's memory outputs, which are recorded as i8.
+* **Sprint speed** is proportional to the forward output like walking (`forward * sprint_speed`).
+* **Hand-made maps** (MAP-08): `#` wall, `.` empty, `B`/`R` spawn tiles. If spawn tiles are present the
+  soldiers spawn on them; otherwise default spawning applies.
+* **Human play vs ARC-04.** ARC-04 forbids the visualizer re-running a recorded match. Human play is a separate
+  mode that runs a new live match through the same `cqc-core` code (compiled to WebAssembly), so the
+  behaviour matches the simulator (goal G7) without the replay player ever re-simulating anything.

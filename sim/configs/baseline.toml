@@ -1,0 +1,47 @@
+# Baseline training configuration (SPEC 15.2). Any key left out takes its default.
+# Run `cqc-sim validate-config configs/baseline.toml` to print every effective value.
+
+[run]
+name = "baseline_01"
+seed = 20261125
+threads = 0                 # 0 = auto (SLURM_CPUS_PER_TASK or all cores)
+time_budget = "4h45m"       # stop and checkpoint before this much wall time
+checkpoint_every_minutes = 10
+keep_checkpoints = 3
+
+[map]
+grid_size = 100             # owner answer (SPEC 23 Q1)
+tile_size_m = 1.0
+wall_density_min = 0.12
+wall_density_max = 0.20
+block_gap = 1
+spawn_depth = 3
+symmetry = "rotate180"      # or "mirror_x"
+forbid_spawn_los = true
+max_attempts = 2000
+
+[match]
+soldiers_per_team = 10
+tick_rate_hz = 60
+brain_interval_ticks = 4
+max_duration_s = 0          # 0 = 3 s per arena metre (300 s for 100 m)
+
+[sensors]
+mode = "sectors"            # owner answer Q6; or "rays"
+rays_per_set = 5
+fov_deg = 120
+max_range_m = 40
+
+[sensors.extra]
+memory = 4                  # owner answer Q7: recurrent memory units allowed
+
+[network]
+hidden = [16]
+hidden_activation = "tanh"
+
+[ga]
+population = 100
+
+[replay]
+every = 25
+debug_channel = true

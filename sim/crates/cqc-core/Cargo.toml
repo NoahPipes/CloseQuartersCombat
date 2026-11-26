@@ -1,0 +1,15 @@
+[package]
+name = "cqc-core"
+description = "CloseQuartersCombat core simulation library (no I/O, no rendering)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+toml.workspace = true
+flate2.workspace = true
+
+[dev-dependencies]
+proptest = "1"
