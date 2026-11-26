@@ -73,6 +73,10 @@ pub struct Match<'a> {
     pub events: Vec<Event>,
     pub emit_events: bool,
     pub team_extra: [TeamExtra; 2],
+    /// Whether the most recent step ran the sense/think phases.
+    pub last_step_was_brain: bool,
+    /// Which soldiers were alive when the last brain tick sensed (debug channel rows).
+    pub sensed_alive: Vec<bool>,
     pub result: Option<MatchResult>,
 }
 
@@ -85,7 +89,7 @@ pub struct TeamExtra {
 }
 
 /// Per-team match statistics (SPEC 12.5, SIM-05).
-#[derive(Debug, Clone, Copy, Default, PartialEq)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, serde::Serialize)]
 pub struct TeamStats {
     pub kills: u32,
     pub deaths: u32,
@@ -155,6 +159,8 @@ impl<'a> Match<'a> {
             events: Vec::with_capacity(256),
             emit_events: false,
             team_extra: [TeamExtra::default(); 2],
+            last_step_was_brain: false,
+            sensed_alive: vec![false; n],
             inputs: vec![0.0; n * p.n_inputs],
             raw_outputs: vec![0.0; n * p.n_outputs],
             memory: vec![0.0; n * p.memory],
@@ -206,7 +212,11 @@ impl<'a> Match<'a> {
             s.killer = None;
         }
         let brain_tick = self.is_brain_tick();
+        self.last_step_was_brain = brain_tick;
         if brain_tick {
+            for (a, s) in self.sensed_alive.iter_mut().zip(&self.soldiers) {
+                *a = s.alive;
+            }
             self.sense();
             self.sample_spacing();
             self.think();

@@ -20,6 +20,7 @@ pub mod event;
 pub mod geom;
 pub mod map;
 pub mod match_runner;
+pub mod math;
 pub mod params;
 pub mod physics;
 pub mod replay;

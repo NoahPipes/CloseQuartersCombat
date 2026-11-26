@@ -20,7 +20,7 @@ impl Vec2 {
     /// Unit vector pointing along `angle` (radians).
     #[inline]
     pub fn from_angle(angle: f32) -> Self {
-        let (s, c) = angle.sin_cos();
+        let (s, c) = crate::math::sin_cos(angle);
         Vec2 { x: c, y: s }
     }
 
@@ -66,7 +66,7 @@ impl Vec2 {
 
     #[inline]
     pub fn angle(self) -> f32 {
-        self.y.atan2(self.x)
+        crate::math::atan2(self.y, self.x)
     }
 }
 

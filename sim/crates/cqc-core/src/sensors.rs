@@ -49,7 +49,7 @@ pub fn sense_one(
     let me = &soldiers[i];
     let r = p.rays;
     let range = p.sensor_range;
-    let (sh, ch) = me.heading.sin_cos();
+    let (sh, ch) = crate::math::sin_cos(me.heading);
     // Wall rays (both modes).
     let mut wall_t = [0.0f32; 64];
     for k in 0..r {
@@ -99,7 +99,7 @@ pub fn sense_one(
                 if surface > range {
                     continue;
                 }
-                let bearing = wrap_angle(rel.y.atan2(rel.x) - me.heading);
+                let bearing = wrap_angle(crate::math::atan2(rel.y, rel.x) - me.heading);
                 let f = (bearing - start) / w;
                 if !(0.0..r as f32).contains(&f) {
                     continue;

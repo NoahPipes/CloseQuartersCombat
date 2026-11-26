@@ -123,8 +123,8 @@ impl Params {
                 .map(|i| -fov / 2.0 + fov * i as f32 / (rays - 1) as f32)
                 .collect()
         };
-        let ray_cos = ray_angles.iter().map(|a| a.cos()).collect();
-        let ray_sin = ray_angles.iter().map(|a| a.sin()).collect();
+        let ray_cos = ray_angles.iter().map(|a| crate::math::cos(*a)).collect();
+        let ray_sin = ray_angles.iter().map(|a| crate::math::sin(*a)).collect();
         let ex = &se.extra;
         let n_extra = ex.reloading as usize
             + ex.reserve_ammo as usize

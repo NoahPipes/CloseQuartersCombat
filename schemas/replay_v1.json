@@ -1,0 +1,42 @@
+{
+  "comment": "Single source of truth for shared replay constants (ARC-05). Checked by tests in sim/ and viz/.",
+  "magic": "CQCR",
+  "format_version": 1,
+  "soldier_record_bytes": 12,
+  "flag_bits": {
+    "alive": 0,
+    "moving": 1,
+    "sprinting": 2,
+    "reloading": 3,
+    "fired": 4,
+    "hit": 5,
+    "sent_command": 6
+  },
+  "event_codes": {
+    "ShotFired": 1,
+    "BulletHitWall": 2,
+    "BulletHitSoldier": 3,
+    "BulletExpired": 4,
+    "Kill": 5,
+    "ReloadStart": 6,
+    "ReloadEnd": 7,
+    "DryFire": 8,
+    "Command": 9,
+    "MatchEnd": 10
+  },
+  "event_payload_bytes": {
+    "ShotFired": 9,
+    "BulletHitWall": 7,
+    "BulletHitSoldier": 10,
+    "BulletExpired": 2,
+    "Kill": 3,
+    "ReloadStart": 3,
+    "ReloadEnd": 2,
+    "DryFire": 1,
+    "Command": 6,
+    "MatchEnd": 2
+  },
+  "end_reasons": { "elimination": 0, "timeout_count": 1, "timeout_hp": 2, "draw": 3 },
+  "wall_faces": { "N": 0, "E": 1, "S": 2, "W": 3 },
+  "draw_winner": 255
+}

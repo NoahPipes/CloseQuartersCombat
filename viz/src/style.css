@@ -1,0 +1,49 @@
+:root {
+  --bg: #f6f7f9;
+  --fg: #1c1f24;
+  --muted: #5b6270;
+  --panel: #ffffff;
+  --border: #d9dde3;
+  --accent: #2f6fd6;
+  --red: #d63b2f;
+  font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  color: var(--fg);
+  background: var(--bg);
+}
+:root[data-theme='dark'] {
+  --bg: #15171b;
+  --fg: #e7e9ee;
+  --muted: #9aa1ad;
+  --panel: #1f2329;
+  --border: #323843;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--fg); }
+button, .btn {
+  font: inherit; color: var(--fg); background: var(--panel); border: 1px solid var(--border);
+  border-radius: 6px; padding: 6px 12px; cursor: pointer; display: inline-block;
+}
+button:hover, .btn:hover { border-color: var(--accent); }
+button.primary { background: var(--accent); color: white; border-color: var(--accent); }
+.btn input[type='file'] { display: none; }
+.library { max-width: 960px; margin: 0 auto; padding: 32px 16px; }
+.library h1 { margin: 0 0 4px; }
+.lede { color: var(--muted); margin-top: 0; }
+.row { display: flex; gap: 8px; flex-wrap: wrap; margin: 12px 0; align-items: center; }
+.url { flex: 1; min-width: 200px; padding: 6px 10px; border-radius: 6px; border: 1px solid var(--border); background: var(--panel); color: var(--fg); }
+.drop { border: 2px dashed var(--border); border-radius: 10px; padding: 24px; text-align: center; background: var(--panel); }
+.drop.over { border-color: var(--accent); }
+.drop .btn { margin: 4px; }
+.status { min-height: 1.4em; color: var(--muted); }
+.status.error { color: var(--red); }
+table { border-collapse: collapse; width: 100%; background: var(--panel); }
+th, td { text-align: left; padding: 6px 10px; border-bottom: 1px solid var(--border); }
+tr.clickable { cursor: pointer; }
+tr.clickable:hover { background: rgba(47, 111, 214, 0.08); }
+.player { display: flex; flex-direction: column; height: 100vh; }
+.topbar { display: flex; gap: 12px; align-items: center; padding: 8px 12px; border-bottom: 1px solid var(--border); background: var(--panel); }
+.stage { flex: 1; position: relative; min-height: 0; background: #1c1f24; }
+.arena { width: 100%; height: 100%; display: block; }
+.controls { display: flex; gap: 6px; align-items: center; padding: 8px 12px; background: var(--panel); border-top: 1px solid var(--border); }
+.timeline { flex: 1; }
+.clock, .frame, .speed { font-variant-numeric: tabular-nums; min-width: 3em; }

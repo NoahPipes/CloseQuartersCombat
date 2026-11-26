@@ -99,7 +99,7 @@ fn tanh(x: f32, fast: bool) -> f32 {
     if fast {
         fast_tanh(x)
     } else {
-        x.tanh()
+        crate::math::tanh(x)
     }
 }
 

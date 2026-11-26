@@ -1,0 +1,10 @@
+# Configuration for the golden sample replay (schemas/sample.cqr), shared by the
+# simulator and visualizer tests (DATA-02, TST-02). Changing this file changes the sample.
+[run]
+name = "sample"
+
+[map]
+grid_size = 30
+
+[match]
+max_duration_s = 25

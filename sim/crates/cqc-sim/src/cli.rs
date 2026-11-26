@@ -1,3 +1,4 @@
+use crate::commands;
 use crate::render;
 use clap::{Parser, Subcommand};
 use cqc_core::map::gen::generate;
@@ -23,6 +24,49 @@ pub enum Cmd {
     ValidateConfig {
         /// Path to a config.toml file.
         config: PathBuf,
+    },
+    /// Play (and optionally record) a single match between two controllers.
+    Match {
+        /// Blue controller: genome JSON path, `random-genome:SEED`, `baseline`, `dummy` or `random`.
+        #[arg(long)]
+        a: String,
+        /// Red controller: genome JSON path, `random-genome:SEED`, `baseline`, `dummy` or `random`.
+        #[arg(long)]
+        b: String,
+        /// Match seed.
+        #[arg(long, default_value_t = 1)]
+        seed: u64,
+        /// Map seed (defaults to the match seed).
+        #[arg(long)]
+        map_seed: Option<u64>,
+        #[arg(long)]
+        config: Option<PathBuf>,
+        /// Hand-made text map instead of a generated one.
+        #[arg(long)]
+        map_file: Option<PathBuf>,
+        /// Write a .cqr replay here.
+        #[arg(long)]
+        replay: Option<PathBuf>,
+        /// Omit the sensor/brain debug channel from the replay.
+        #[arg(long)]
+        no_debug: bool,
+        /// Override the replay's created_utc (for reproducible golden files).
+        #[arg(long, hide = true)]
+        created_utc: Option<String>,
+        /// Run name stored in the replay header.
+        #[arg(long)]
+        run_name: Option<String>,
+    },
+    /// Print a replay's header and summary.
+    ReplayInfo { file: PathBuf },
+    /// Export a replay as JSON (full, or a compact summary).
+    ReplayToJson {
+        file: PathBuf,
+        #[arg(long)]
+        out: Option<PathBuf>,
+        /// Only the header, counts and a few decoded frames.
+        #[arg(long)]
+        summary: bool,
     },
     /// Generate (or load) a map and write it as PNG and/or JSON for inspection.
     Mapgen {
@@ -129,6 +173,33 @@ fn mapgen(
 pub fn run() -> i32 {
     let cli = Cli::parse();
     let res = match cli.cmd {
+        Cmd::Match {
+            a,
+            b,
+            seed,
+            map_seed,
+            config,
+            map_file,
+            replay,
+            no_debug,
+            created_utc,
+            run_name,
+        } => commands::cmd_match(commands::MatchArgs {
+            a,
+            b,
+            seed,
+            map_seed,
+            config,
+            map_file,
+            replay,
+            no_debug,
+            created_utc,
+            run_name,
+        }),
+        Cmd::ReplayInfo { file } => commands::cmd_replay_info(file),
+        Cmd::ReplayToJson { file, out, summary } => {
+            commands::cmd_replay_to_json(file, out, summary)
+        }
         Cmd::Mapgen {
             seed,
             config,

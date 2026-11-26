@@ -132,7 +132,7 @@ impl Rng {
     pub fn normal(&mut self) -> f64 {
         let u1 = 1.0 - self.next_f64(); // (0, 1]
         let u2 = self.next_f64();
-        (-2.0 * u1.ln()).sqrt() * (std::f64::consts::TAU * u2).cos()
+        (-2.0 * crate::math::ln64(u1)).sqrt() * crate::math::cos64(std::f64::consts::TAU * u2)
     }
 
     #[inline]

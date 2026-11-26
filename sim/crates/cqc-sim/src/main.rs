@@ -6,7 +6,9 @@
 )]
 
 mod cli;
+mod commands;
 mod render;
+mod util;
 
 fn main() {
     let code = cli::run();
