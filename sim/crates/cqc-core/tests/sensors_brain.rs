@@ -470,3 +470,29 @@ fn recording_does_not_change_the_match() {
     assert_eq!(ra, rb);
     assert_eq!(a.team_stats(0), b.team_stats(0));
 }
+
+#[test]
+fn ablation_changes_brain_inputs() {
+    let mut c = Config::default();
+    c.map.grid_size = 30;
+    let g = Genome::random(&c, genome_id(0, 0), 0, &mut Rng::new(21));
+    let p = Params::new(&c);
+    let map = generate(&c, 2);
+    let run = |spec: ControllerSpec| {
+        let mut m = Match::new(
+            &c,
+            &map,
+            3,
+            [
+                spec.build(&c, &p, 3, 0),
+                ControllerSpec::Baseline.build(&c, &p, 3, 1),
+            ],
+        );
+        let mut rec = HashRecorder::default();
+        m.run_with(&mut rec);
+        rec.frame_hashes
+    };
+    let full = run(ControllerSpec::Brain(&g));
+    let wall = run(ControllerSpec::BrainAblated(&g, 0, 5));
+    assert_ne!(full, wall, "zeroing the wall rays must change behaviour");
+}

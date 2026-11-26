@@ -141,3 +141,17 @@ Commands are run from `sim/` unless noted.
 | DATA-03 | Done | `checkpoint.rs`: atomic write + fsync + rename, CRC32 (`corruption_detected_by_crc`, `save_keeps_newest_and_survives_interrupted_write`) |
 | CLI-01 (resume), CLI-02 (tournament, export-champion) | Done | `run_layout_and_log_fields`, `config_change_requires_flag` |
 | Real 5-hour Hellbender session | Not run | requires the cluster; scripts and guide provided |
+
+## M8 Visual polish
+
+| ID | Status | Evidence (`viz/src/`) |
+|----|--------|----------|
+| VIZ-01 | Implemented, needs a manual check | PixiJS WebGL renderer, one Graphics redraw per layer per frame, DOM HUD at 15 Hz. Headless software rendering in CI cannot measure GPU frame times; check with the browser performance panel on a laptop. |
+| VIZ-04 | Done | play/pause, 0.1–8x speed, frame step, ±5 s, scrub, instant seek with 0.5 s effect rebuild, follow soldier, zoom/pan, fit |
+| VIZ-05 | Done | hatched walls with shadow (`render/arena.ts`), circle soldiers with right-side gun, dashed tracers with fading trails, speech bubbles with hearing rings, vision cones, health rings/bars, reload arcs, sprint streaks, hit flash and wobble, dead soldiers at 30% with X (`render/stage.ts`, `render/effects.ts`) |
+| VIZ-06 | Done | particle pool, text pool, decals stamped into a render texture |
+| VIZ-08 | Done | responsive layout: side panels collapse under 1100 px and stack under 760 px |
+| VIZ-09 | Done | settings (cones, rays, labels, colour-blind, gore, numbers, dark mode, health style, shake, volume) in localStorage |
+| 17.5 debug rays | Done | selected soldier's rays/sectors from the recorded inputs, end markers by type |
+| 17.11 HUD | Done | top bar, team panels, kill feed, inspector with live input/output bars and command history, timeline with kill markers and alive graph, end-of-match summary with MVP |
+| 20.3 ablation | Done | `cqc-sim ablate` (see README) |

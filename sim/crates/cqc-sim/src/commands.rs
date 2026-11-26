@@ -522,3 +522,69 @@ pub fn cmd_tournament(
     );
     Ok(())
 }
+
+/// `cqc-sim ablate`: win rate vs the baseline with and without one input group zeroed.
+pub fn cmd_ablate(
+    genome: PathBuf,
+    config: Option<PathBuf>,
+    inputs: String,
+    matches: usize,
+    threads: Option<usize>,
+) -> Result<(), String> {
+    use rayon::prelude::*;
+    let cfg = config_or_default(&config)?;
+    let p = Params::new(&cfg);
+    let g = Genome::from_json(&read_string(&genome)?)?;
+    g.check_compatible(&p)?;
+    let r = p.rays;
+    let (a, b) = match inputs.as_str() {
+        "wall" => (0, r),
+        "enemy" => (r, 2 * r),
+        "friend" => (2 * r, 3 * r),
+        "scalars" => (3 * r, p.memory_input_base()),
+        "memory" => (p.memory_input_base(), p.n_inputs),
+        other => {
+            return Err(format!(
+                "unknown input group '{other}' (wall, enemy, friend, scalars, memory)"
+            ))
+        }
+    };
+    let threads = crate::train::resolve_threads(threads, &cfg);
+    let pool = rayon::ThreadPoolBuilder::new()
+        .num_threads(threads)
+        .build()
+        .map_err(|e| e.to_string())?;
+    let rate = |spec: ControllerSpec| -> f64 {
+        let s: f64 = pool.install(|| {
+            (0..matches)
+                .into_par_iter()
+                .map(|k| {
+                    let map_seed =
+                        cqc_core::rng::derive_seed(&[cfg.run.seed, 0xAB1A, (k / 2) as u64]);
+                    let map = cqc_core::map::gen::generate(&cfg, map_seed);
+                    let seed = cqc_core::rng::derive_seed(&[map_seed, k as u64]);
+                    let (specs, side) = if k % 2 == 0 {
+                        ([spec, ControllerSpec::Baseline], 0)
+                    } else {
+                        ([ControllerSpec::Baseline, spec], 1)
+                    };
+                    match play_match(&cfg, &map, seed, specs, None).result.winner {
+                        Some(w) if w == side => 1.0,
+                        None => 0.5,
+                        _ => 0.0,
+                    }
+                })
+                .sum()
+        });
+        s / matches as f64
+    };
+    let full = rate(ControllerSpec::Brain(&g));
+    let ablated = rate(ControllerSpec::BrainAblated(&g, a, b));
+    println!(
+        "genome {} vs baseline over {matches} matches (draws count 0.5):",
+        g.id
+    );
+    println!("  all inputs:          win rate {full:.3}");
+    println!("  {inputs} inputs zeroed ({a}..{b}): win rate {ablated:.3}");
+    Ok(())
+}

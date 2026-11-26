@@ -47,3 +47,65 @@ tr.clickable:hover { background: rgba(47, 111, 214, 0.08); }
 .controls { display: flex; gap: 6px; align-items: center; padding: 8px 12px; background: var(--panel); border-top: 1px solid var(--border); }
 .timeline { flex: 1; }
 .clock, .frame, .speed { font-variant-numeric: tabular-nums; min-width: 3em; }
+
+/* Player layout */
+.player { display: flex; flex-direction: column; height: 100vh; overflow: hidden; }
+.topbar { flex-wrap: wrap; font-size: 14px; }
+.topbar .tname small { color: var(--muted); font-weight: 400; }
+.topbar .tname { font-weight: 700; }
+.topbar .vs { color: var(--muted); }
+.topbar .spacer { flex: 1; }
+.topbar .alive { font-variant-numeric: tabular-nums; color: var(--fg); background: var(--bg); border-radius: 4px; padding: 0 6px; }
+.topbar .gen { color: var(--muted); }
+.main { flex: 1; display: flex; min-height: 0; }
+.side { width: 220px; overflow-y: auto; background: var(--panel); border-color: var(--border); border-style: solid; border-width: 0; padding: 8px; font-size: 12px; }
+.side.left { border-right-width: 1px; }
+.side.right { border-left-width: 1px; width: 260px; }
+.stage { flex: 1; position: relative; min-width: 0; }
+.team-name { font-weight: 700; margin-bottom: 4px; }
+.team-name small { color: var(--muted); font-weight: 400; }
+.srow { display: grid; grid-template-columns: 16px 1fr 44px 14px; gap: 6px; align-items: center; padding: 2px 4px; border-radius: 4px; cursor: pointer; }
+.srow:hover { background: rgba(127,127,127,0.12); }
+.srow.selected { outline: 1px solid var(--accent); }
+.srow.dead { opacity: 0.4; }
+.hpwrap { height: 6px; background: rgba(127,127,127,0.25); border-radius: 3px; overflow: hidden; }
+.hpbar { height: 100%; }
+.ammo { font-variant-numeric: tabular-nums; text-align: right; color: var(--muted); }
+.killfeed { position: absolute; top: 8px; right: 8px; display: flex; flex-direction: column; gap: 4px; align-items: flex-end; pointer-events: none; font-size: 13px; }
+.kf { background: rgba(20,22,26,0.75); color: #eee; padding: 3px 8px; border-radius: 4px; font-weight: 600; }
+.kf.friendly { border-left: 3px solid #f0a020; }
+.kf em { color: #f0a020; font-weight: 400; }
+.summary { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); background: rgba(20,22,26,0.92); color: #eee; padding: 16px 20px; border-radius: 10px; min-width: 320px; }
+.summary h2 { margin: 0 0 4px; }
+.summary-table { background: transparent; color: #eee; }
+.summary-table td, .summary-table th { border-color: #333; padding: 3px 10px; }
+.summary-close { margin-top: 8px; }
+.inspector { margin-top: 12px; border-top: 1px solid var(--border); padding-top: 8px; }
+.insp-title { font-weight: 700; }
+.insp-stats { color: var(--muted); margin: 4px 0; }
+.insp-h { margin-top: 6px; font-weight: 600; }
+.bar { display: grid; grid-template-columns: 96px 1fr; gap: 4px; align-items: center; height: 12px; }
+.bname { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font-size: 10px; }
+.btrack { position: relative; height: 7px; background: rgba(127,127,127,0.2); border-radius: 2px; overflow: hidden; }
+.fill { position: absolute; left: 0; top: 0; bottom: 0; background: var(--accent); }
+.fill.signed { background: #3cb371; }
+.fill.signed.neg { background: #d64545; }
+.insp-cmds { color: var(--muted); }
+.controls { flex-wrap: nowrap; }
+.tl { flex: 1; display: flex; flex-direction: column; min-width: 120px; }
+.tl-graph { width: 100%; height: 28px; display: block; }
+.settings-panel { position: absolute; right: 12px; top: 52px; background: var(--panel); border: 1px solid var(--border); border-radius: 8px; padding: 12px 16px; z-index: 10; max-width: 360px; box-shadow: 0 6px 24px rgba(0,0,0,0.25); font-size: 14px; }
+.settings-panel h3 { margin: 0 0 8px; }
+.srow-setting { display: block; margin: 4px 0; }
+.hint { color: var(--muted); font-size: 12px; }
+
+/* Responsive (VIZ-08): side panels move below the arena on narrow screens. */
+@media (max-width: 1100px) {
+  .side.left { display: none; }
+  .side.right { width: 220px; }
+}
+@media (max-width: 760px) {
+  .main { flex-direction: column; }
+  .side.right { width: auto; max-height: 30vh; border-left-width: 0; border-top-width: 1px; }
+  .controls button { padding: 4px 8px; }
+}

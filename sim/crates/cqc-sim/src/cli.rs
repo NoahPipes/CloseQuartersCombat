@@ -89,6 +89,20 @@ pub enum Cmd {
         #[arg(long)]
         baseline: bool,
     },
+    /// Ablation check (SPEC 20.3): a genome's win rate vs the baseline with and without an input group.
+    Ablate {
+        #[arg(long)]
+        genome: PathBuf,
+        #[arg(long)]
+        config: Option<PathBuf>,
+        /// Input group to zero: enemy, friend, wall, scalars or memory.
+        #[arg(long, default_value = "enemy")]
+        inputs: String,
+        #[arg(long, default_value_t = 200)]
+        matches: usize,
+        #[arg(long)]
+        threads: Option<usize>,
+    },
     /// Performance benchmark: ticks/s, matches/s, per-phase timing, scaling and recording overhead.
     Bench {
         #[arg(long)]
@@ -310,6 +324,13 @@ pub fn run() -> i32 {
             threads,
             baseline,
         } => crate::commands::cmd_tournament(genomes, matches, config, threads, baseline),
+        Cmd::Ablate {
+            genome,
+            config,
+            inputs,
+            matches,
+            threads,
+        } => crate::commands::cmd_ablate(genome, config, inputs, matches, threads),
         Cmd::Bench {
             config,
             threads,

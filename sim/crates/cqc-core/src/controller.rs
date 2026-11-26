@@ -15,6 +15,9 @@ pub struct BrainCtl<'a> {
     pub arch: Arch,
     pub weights: &'a [f32],
     scratch: Scratch,
+    /// Input indices forced to zero (ablation experiments, SPEC 20.3).
+    ablate: Option<(usize, usize)>,
+    masked: Vec<f32>,
 }
 
 impl<'a> BrainCtl<'a> {
@@ -23,7 +26,16 @@ impl<'a> BrainCtl<'a> {
             scratch: Scratch::new(&genome.architecture, batch),
             arch: genome.architecture.clone(),
             weights: &genome.weights,
+            ablate: None,
+            masked: Vec::new(),
         }
+    }
+
+    /// Zero inputs `start..end` before every forward pass.
+    pub fn with_ablation(mut self, start: usize, end: usize, batch: usize) -> Self {
+        self.ablate = Some((start, end));
+        self.masked = vec![0.0; batch * self.arch.inputs];
+        self
     }
 }
 
@@ -31,6 +43,8 @@ impl<'a> BrainCtl<'a> {
 #[derive(Clone, Copy)]
 pub enum ControllerSpec<'a> {
     Brain(&'a Genome),
+    /// A brain with inputs `start..end` zeroed (ablation).
+    BrainAblated(&'a Genome, usize, usize),
     Baseline,
     Dummy,
     Random,
@@ -40,7 +54,7 @@ pub enum ControllerSpec<'a> {
 impl<'a> ControllerSpec<'a> {
     pub fn name(&self) -> &'static str {
         match self {
-            ControllerSpec::Brain(_) => "brain",
+            ControllerSpec::Brain(_) | ControllerSpec::BrainAblated(..) => "brain",
             ControllerSpec::Baseline => "baseline",
             ControllerSpec::Dummy => "dummy",
             ControllerSpec::Random => "random",
@@ -53,6 +67,9 @@ impl<'a> ControllerSpec<'a> {
         let seed = derive_seed(&[match_seed, 0xC0_17A0_11E5, team as u64]);
         match *self {
             ControllerSpec::Brain(g) => Controller::Brain(BrainCtl::new(g, p.n_team)),
+            ControllerSpec::BrainAblated(g, a, b) => {
+                Controller::Brain(BrainCtl::new(g, p.n_team).with_ablation(a, b, p.n_team))
+            }
             ControllerSpec::Baseline => {
                 Controller::Baseline(BaselineBot::new(&cfg.baseline, p, seed))
             }
@@ -101,14 +118,17 @@ impl<'a> Controller<'a> {
         let no = p.n_outputs;
         match self {
             Controller::Brain(b) => {
-                forward_batch(
-                    &b.arch,
-                    b.weights,
-                    inputs,
-                    soldiers.len(),
-                    raw,
-                    &mut b.scratch,
-                );
+                let x = if let Some((a, e)) = b.ablate {
+                    let ni = b.arch.inputs;
+                    b.masked[..inputs.len()].copy_from_slice(inputs);
+                    for row in 0..soldiers.len() {
+                        b.masked[row * ni + a..row * ni + e].fill(0.0);
+                    }
+                    &b.masked[..inputs.len()]
+                } else {
+                    inputs
+                };
+                forward_batch(&b.arch, b.weights, x, soldiers.len(), raw, &mut b.scratch);
                 for (i, s) in soldiers.iter().enumerate() {
                     actions[i] = if s.alive {
                         Action::from_outputs(&raw[i * no..(i + 1) * no], p)

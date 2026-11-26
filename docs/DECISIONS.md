@@ -59,3 +59,10 @@ default fitness weights, red hit puffs with a "reduce gore" toggle).
   - It walks toward enemies farther than `engage_distance_m` (15 m) instead of emptying its magazines at
     40 m targets, then stops to shoot as specified.
   - It still never sprints and never sends commands, and uses only its own sensor inputs.
+* **Baseline curriculum (`ga.baseline_matches`).** Not in the spec's schedule; default 0. When set, every
+  genome also plays that many fitness-bearing matches against the scripted bot. The quick learning check
+  uses 4, because evolving brains from scratch against a strong hand-tuned bot was too slow to show in
+  200 generations without it. The measurement-only benchmark (GA-05) is unchanged.
+* **Benchmark win rate** counts a draw as half a win.
+* **Rational tanh.** The network's tanh is a deterministic Padé approximation (max error 1e-4), faster
+  than the portable `libm` tanh. `network.fast_tanh = true` selects an even cheaper approximation (NN-07).
