@@ -1,8 +1,11 @@
 //! Match simulation (SPEC 12): fixed timestep, ordered phases, end conditions, statistics.
 
 use crate::action::Action;
+use crate::bullet::{hit_quality, roll_damage, Bullet};
 use crate::config::Config;
 use crate::controller::Controller;
+use crate::event::Event;
+use crate::geom::ray_circle;
 use crate::geom::Vec2;
 use crate::map::{spawn_positions_spec, Map};
 use crate::params::Params;
@@ -60,7 +63,44 @@ pub struct Match<'a> {
     pub inputs: Vec<f32>,
     pub raw_outputs: Vec<f32>,
     desired: Vec<Vec2>,
+    /// Bullets in flight, in creation order (pre-allocated pool, BUL-06).
+    pub bullets: Vec<Bullet>,
+    next_bullet_id: u16,
+    /// Events of the current tick (only filled when `emit_events` is set).
+    pub events: Vec<Event>,
+    pub emit_events: bool,
+    pub team_extra: [TeamExtra; 2],
     pub result: Option<MatchResult>,
+}
+
+/// Team statistics not derivable from per-soldier stats.
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+pub struct TeamExtra {
+    pub first_kill_tick: Option<u32>,
+    pub nearest_teammate_sum: f64,
+    pub nearest_teammate_samples: u32,
+}
+
+/// Per-team match statistics (SPEC 12.5, SIM-05).
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+pub struct TeamStats {
+    pub kills: u32,
+    pub deaths: u32,
+    pub damage_dealt: f32,
+    pub damage_taken: f32,
+    pub friendly_damage: f32,
+    pub friendly_kills: u32,
+    pub shots: u32,
+    pub shots_no_target: u32,
+    pub hits: u32,
+    pub accuracy: f32,
+    pub survivors: u32,
+    pub remaining_hp: f32,
+    pub commands: [u32; 3],
+    pub reloads: u32,
+    pub avg_nearest_teammate_m: f32,
+    pub first_kill_s: Option<f32>,
+    pub duration_s: f32,
 }
 
 impl<'a> Match<'a> {
@@ -102,7 +142,16 @@ impl<'a> Match<'a> {
                 )
             })
             .collect();
+        // Upper bound on bullets in flight: each soldier fires at most one bullet per shot interval
+        // and a bullet lives at most range / speed seconds.
+        let life = p.bullet_range / p.bullet_speed;
+        let per_soldier = (life / p.shot_interval.max(p.dt)).ceil() as usize + 2;
         Match {
+            bullets: Vec::with_capacity(n * per_soldier),
+            next_bullet_id: 0,
+            events: Vec::with_capacity(256),
+            emit_events: false,
+            team_extra: [TeamExtra::default(); 2],
             inputs: vec![0.0; n * p.n_inputs],
             raw_outputs: vec![0.0; n * p.n_outputs],
             actions: vec![Action::IDLE; n],
@@ -143,6 +192,7 @@ impl<'a> Match<'a> {
         if self.result.is_some() {
             return true;
         }
+        self.events.clear();
         for s in self.soldiers.iter_mut() {
             s.fired = false;
             s.was_hit = false;
@@ -151,18 +201,23 @@ impl<'a> Match<'a> {
         }
         let brain_tick = self.is_brain_tick();
         if brain_tick {
+            self.sense();
+            self.sample_spacing();
             self.think();
         }
         self.apply_overrides(brain_tick);
         self.timers();
         self.turn();
         self.movement();
+        self.fire();
+        self.advance_bullets();
         for s in self.soldiers.iter_mut() {
             if s.alive {
                 s.stats.ticks_alive += 1;
             }
         }
         self.tick += 1;
+        self.deaths();
         self.end_check();
         self.result.is_some()
     }
@@ -219,7 +274,378 @@ impl<'a> Match<'a> {
             s.shot_cooldown = (s.shot_cooldown - dt).max(0.0);
             s.comm_cooldown = (s.comm_cooldown - dt).max(0.0);
             s.dry_fire_cooldown = (s.dry_fire_cooldown - dt).max(0.0);
+            s.recoil_bloom = (s.recoil_bloom - self.p.recoil_recovery * dt).max(0.0);
+            let decay = self.p.heard_decay_per_s * dt;
+            for h in s.heard.iter_mut() {
+                *h = (*h - decay).max(0.0);
+            }
+            s.damage_signal = (s.damage_signal - self.p.damage_signal_decay * dt).max(0.0);
+            // Reloads advance unless sprinting (sprinting pauses the timer, SPEC 7.5).
+            if s.reload_timer > 0.0 && !s.sprinting {
+                s.reload_timer -= dt;
+                if s.reload_timer <= 1e-6 {
+                    s.reload_timer = 0.0;
+                    let target = gun_capacity(&self.p, s.mag);
+                    let take = target.saturating_sub(s.mag).min(s.reserve);
+                    s.mag += take;
+                    s.reserve -= take;
+                    if self.emit_events {
+                        self.events.push(Event::ReloadEnd {
+                            soldier: s.id,
+                            mag: s.mag,
+                        });
+                    }
+                }
+            }
         }
+    }
+
+    /// Sense step: compute every living soldier's input vector (SPEC 12.2 step 1).
+    fn sense(&mut self) {
+        crate::sensors::sense_all(self);
+    }
+
+    fn sample_spacing(&mut self) {
+        let n = self.soldiers.len();
+        for i in 0..n {
+            let a = &self.soldiers[i];
+            if !a.alive {
+                continue;
+            }
+            let mut best = f32::INFINITY;
+            for j in 0..n {
+                let b = &self.soldiers[j];
+                if j != i && b.alive && b.team == a.team {
+                    best = best.min((b.pos - a.pos).length());
+                }
+            }
+            if best.is_finite() {
+                let te = &mut self.team_extra[a.team as usize];
+                te.nearest_teammate_sum += best as f64;
+                te.nearest_teammate_samples += 1;
+            }
+        }
+    }
+
+    /// Fire step (SPEC 12.2 step 6): shots, reload starts, voice commands.
+    fn fire(&mut self) {
+        let n = self.soldiers.len();
+        for i in 0..n {
+            if !self.soldiers[i].alive {
+                continue;
+            }
+            let a = self.actions[i];
+            if a.shoot {
+                self.try_shoot(i);
+            }
+            if a.reload {
+                let p = &self.p;
+                let s = &mut self.soldiers[i];
+                if !s.reloading() && !s.sprinting && s.mag < gun_capacity(p, s.mag) && s.reserve > 0
+                {
+                    let d = if s.mag == 0 {
+                        p.reload_empty_time
+                    } else {
+                        p.reload_time
+                    };
+                    if d > 0.0 {
+                        s.reload_timer = d;
+                        s.reload_total = d;
+                    } else {
+                        let take = gun_capacity(p, s.mag).saturating_sub(s.mag).min(s.reserve);
+                        s.mag += take;
+                        s.reserve -= take;
+                    }
+                    s.stats.reloads += 1;
+                    if self.emit_events {
+                        self.events.push(Event::ReloadStart {
+                            soldier: s.id,
+                            duration: d,
+                        });
+                        if d <= 0.0 {
+                            self.events.push(Event::ReloadEnd {
+                                soldier: s.id,
+                                mag: s.mag,
+                            });
+                        }
+                    }
+                }
+            }
+            if a.command > 0 && self.soldiers[i].comm_cooldown <= 0.0 {
+                self.broadcast(i, a.command);
+            }
+        }
+    }
+
+    fn try_shoot(&mut self, i: usize) {
+        let p = &self.p;
+        let s = &mut self.soldiers[i];
+        if s.sprinting || s.reloading() {
+            return;
+        }
+        if s.mag == 0 {
+            if s.dry_fire_cooldown <= 0.0 {
+                s.dry_fire_cooldown = p.dry_fire_interval;
+                s.stats.dry_fires += 1;
+                if self.emit_events {
+                    self.events.push(Event::DryFire { soldier: s.id });
+                }
+            }
+            return;
+        }
+        // Small tolerance so an interval that is a whole number of ticks is not lost to rounding.
+        if s.shot_cooldown > 1e-5 {
+            return;
+        }
+        let moving = s.vel.length() > p.moving_threshold;
+        let sigma = if moving {
+            p.spread_moving
+        } else {
+            p.spread_still
+        } + s.recoil_bloom;
+        let angle = s.heading + self.rng.normal_f32(0.0, sigma);
+        s.mag -= 1;
+        s.shot_cooldown = p.shot_interval;
+        s.recoil_bloom = (s.recoil_bloom + p.recoil_per_shot).min(p.recoil_max);
+        s.fired = true;
+        s.stats.shots += 1;
+        if !s.enemy_in_view {
+            s.stats.shots_no_target += 1;
+        }
+        let fwd = s.forward();
+        let muzzle = s.pos + fwd * p.muzzle_forward + fwd.perp_right() * p.muzzle_right;
+        let dir = crate::geom::Vec2::from_angle(angle);
+        let id = self.next_bullet_id;
+        self.next_bullet_id = self.next_bullet_id.wrapping_add(1);
+        let (shooter, team, center) = (s.id, s.team, s.pos);
+        if self.emit_events {
+            self.events.push(Event::ShotFired {
+                shooter,
+                bullet: id,
+                origin: muzzle,
+                angle,
+            });
+        }
+        // Muzzle inside a wall (pressed against it): the bullet impacts that wall immediately.
+        let to_muzzle = muzzle - center;
+        let reach = to_muzzle.length();
+        if let Some(h) = self.map.raycast(center, to_muzzle * (1.0 / reach), reach) {
+            if self.emit_events {
+                let pos = center + to_muzzle * (h.t / reach);
+                self.events.push(Event::BulletHitWall {
+                    bullet: id,
+                    pos,
+                    face: h.face as u8,
+                });
+            }
+            return;
+        }
+        self.bullets.push(Bullet {
+            id,
+            shooter,
+            team,
+            pos: muzzle,
+            dir,
+            travelled: 0.0,
+        });
+    }
+
+    fn broadcast(&mut self, speaker: usize, command: u8) {
+        let (pos, team, id) = {
+            let s = &self.soldiers[speaker];
+            (s.pos, s.team, s.id)
+        };
+        let r2 = self.p.hearing_radius * self.p.hearing_radius;
+        let mut mask = 0u32;
+        for j in 0..self.soldiers.len() {
+            if j == speaker {
+                continue;
+            }
+            let h = &self.soldiers[j];
+            if !h.alive || h.team != team || (h.pos - pos).length_sq() > r2 {
+                continue;
+            }
+            if self.p.hearing_require_los && !self.map.line_of_sight(pos, h.pos) {
+                continue;
+            }
+            self.soldiers[j].heard[(command - 1) as usize] = 1.0;
+            mask |= 1 << j;
+        }
+        let s = &mut self.soldiers[speaker];
+        s.comm_cooldown = self.p.comm_cooldown;
+        s.sent_command = true;
+        s.stats.commands_sent[(command - 1) as usize] += 1;
+        if self.emit_events {
+            self.events.push(Event::Command {
+                soldier: id,
+                command,
+                heard_by: mask,
+            });
+        }
+    }
+
+    /// Bullets step (SPEC 12.2 step 7, 8.1): swept segments, earliest hit wins.
+    fn advance_bullets(&mut self) {
+        let step = self.p.bullet_speed * self.p.dt;
+        let r = self.p.radius;
+        let mut k = 0;
+        while k < self.bullets.len() {
+            let b = self.bullets[k];
+            let seg = step.min(self.p.bullet_range - b.travelled);
+            let wall = self.map.raycast(b.pos, b.dir, seg);
+            let mut best_t = wall.map_or(seg, |h| h.t);
+            let mut target: Option<usize> = None;
+            for (j, s) in self.soldiers.iter().enumerate() {
+                if !s.alive || s.id == b.shooter || (!self.p.friendly_fire && s.team == b.team) {
+                    continue;
+                }
+                if let Some(t) = ray_circle(b.pos, b.dir, s.pos, r) {
+                    if t < best_t || (t == best_t && wall.is_some() && target.is_none() && t < seg)
+                    {
+                        best_t = t;
+                        target = Some(j);
+                    }
+                }
+            }
+            let mut remove = true;
+            if let Some(j) = target {
+                let hit_pos = b.pos + b.dir * best_t;
+                let q = hit_quality(b.pos, b.dir, self.soldiers[j].pos, r);
+                let (dmg, crit) = roll_damage(q, &self.p, &mut self.rng);
+                let shooter = b.shooter as usize;
+                let tgt = &mut self.soldiers[j];
+                let effective = dmg.min(tgt.hp.max(0.0));
+                let friendly = tgt.team == b.team;
+                tgt.hp -= dmg;
+                tgt.was_hit = true;
+                tgt.damage_signal = 1.0;
+                tgt.stats.damage_taken += effective;
+                if tgt.hp <= 0.0 && tgt.killer.is_none() && effective > 0.0 {
+                    tgt.killer = Some(b.shooter);
+                }
+                let sh = &mut self.soldiers[shooter];
+                if friendly {
+                    sh.stats.friendly_hits += 1;
+                    sh.stats.friendly_damage_dealt += effective;
+                } else {
+                    sh.stats.hits += 1;
+                    sh.stats.damage_dealt += effective;
+                }
+                if self.emit_events {
+                    self.events.push(Event::BulletHitSoldier {
+                        bullet: b.id,
+                        target: j as u8,
+                        pos: hit_pos,
+                        damage: dmg,
+                        quality: q,
+                        critical: crit,
+                    });
+                }
+            } else if let Some(h) = wall {
+                if self.emit_events {
+                    self.events.push(Event::BulletHitWall {
+                        bullet: b.id,
+                        pos: b.pos + b.dir * h.t,
+                        face: h.face as u8,
+                    });
+                }
+            } else {
+                let nb = &mut self.bullets[k];
+                nb.pos += nb.dir * seg;
+                nb.travelled += seg;
+                if nb.travelled >= self.p.bullet_range - 1e-4 {
+                    if self.emit_events {
+                        self.events.push(Event::BulletExpired { bullet: b.id });
+                    }
+                } else {
+                    remove = false;
+                }
+            }
+            if remove {
+                self.bullets.remove(k);
+            } else {
+                k += 1;
+            }
+        }
+    }
+
+    /// Deaths step (SPEC 12.2 step 8): resolve after all bullets moved, so simultaneous kills happen.
+    fn deaths(&mut self) {
+        for i in 0..self.soldiers.len() {
+            let s = &mut self.soldiers[i];
+            if !s.alive || s.hp > 0.0 {
+                continue;
+            }
+            s.alive = false;
+            s.hp = 0.0;
+            s.vel = Vec2::ZERO;
+            s.reload_timer = 0.0;
+            let victim = s.id;
+            let vteam = s.team;
+            if let Some(k) = s.killer {
+                let kteam = self.soldiers[k as usize].team;
+                let friendly = kteam == vteam;
+                let ks = &mut self.soldiers[k as usize].stats;
+                if friendly {
+                    ks.friendly_kills += 1;
+                } else {
+                    ks.kills += 1;
+                    let te = &mut self.team_extra[kteam as usize];
+                    if te.first_kill_tick.is_none() {
+                        te.first_kill_tick = Some(self.tick);
+                    }
+                }
+                if self.emit_events {
+                    self.events.push(Event::Kill {
+                        killer: k,
+                        victim,
+                        friendly,
+                    });
+                }
+            }
+        }
+    }
+
+    /// Per-team statistics (SPEC 12.5).
+    pub fn team_stats(&self, team: u8) -> TeamStats {
+        let mut t = TeamStats::default();
+        for s in self.soldiers.iter() {
+            if s.team == team {
+                let st = &s.stats;
+                t.kills += st.kills;
+                t.damage_dealt += st.damage_dealt;
+                t.damage_taken += st.damage_taken;
+                t.friendly_damage += st.friendly_damage_dealt;
+                t.friendly_kills += st.friendly_kills;
+                t.shots += st.shots;
+                t.shots_no_target += st.shots_no_target;
+                t.hits += st.hits;
+                t.reloads += st.reloads;
+                for k in 0..3 {
+                    t.commands[k] += st.commands_sent[k];
+                }
+                if s.alive {
+                    t.survivors += 1;
+                    t.remaining_hp += s.hp;
+                } else {
+                    t.deaths += 1;
+                }
+            }
+        }
+        t.accuracy = if t.shots > 0 {
+            t.hits as f32 / t.shots as f32
+        } else {
+            0.0
+        };
+        let te = &self.team_extra[team as usize];
+        t.avg_nearest_teammate_m = if te.nearest_teammate_samples > 0 {
+            (te.nearest_teammate_sum / te.nearest_teammate_samples as f64) as f32
+        } else {
+            0.0
+        };
+        t.first_kill_s = te.first_kill_tick.map(|k| k as f32 * self.p.dt);
+        t.duration_s = self.tick as f32 * self.p.dt;
+        t
     }
 
     fn turn(&mut self) {
@@ -271,6 +697,23 @@ impl<'a> Match<'a> {
                 reason,
                 end_tick: self.tick,
             });
+            if self.emit_events {
+                self.events.push(Event::MatchEnd {
+                    winner: winner.unwrap_or(255),
+                    reason: reason.code(),
+                });
+            }
         }
+    }
+}
+
+/// Rounds the gun can hold after a reload: capacity, plus one in the chamber when enabled and
+/// the magazine was not emptied (WPN-06).
+#[inline]
+pub fn gun_capacity(p: &Params, mag: u32) -> u32 {
+    if p.chamber_plus_one && mag > 0 {
+        p.mag_capacity + 1
+    } else {
+        p.mag_capacity
     }
 }

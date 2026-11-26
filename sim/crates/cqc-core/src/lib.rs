@@ -11,14 +11,17 @@
 )]
 
 pub mod action;
+pub mod bullet;
 pub mod config;
 pub mod controller;
+pub mod event;
 pub mod geom;
 pub mod map;
 pub mod match_runner;
 pub mod params;
 pub mod physics;
 pub mod rng;
+pub mod sensors;
 pub mod soldier;
 
 pub use config::Config;

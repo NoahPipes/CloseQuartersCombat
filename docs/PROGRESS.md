@@ -41,3 +41,25 @@ Commands are run from `sim/` unless noted.
 | ACT-04 | Done | single `Action` struct used by every controller and the external/human override |
 | ACT-05 | Done | `match.brain_interval_ticks`; discrete actions only on decision ticks (`apply_overrides`) |
 | SIM-06 | Partial | Dummy, Random and External controllers (brain and baseline in M4) |
+
+## M3 Combat
+
+| ID | Status | Evidence (`sim/crates/cqc-core/tests/combat.rs` unless noted) |
+|----|--------|----------|
+| SOL-05 | Done | death at HP <= 0 resolved after all bullets; kill credit to shooter; friendly kills separate (`kill_attribution_and_elimination`, `friendly_kill_recorded`, `simultaneous_kill_is_a_draw`) |
+| SOL-07 | Done | per-soldier shots/hits/damage/kills/time alive/commands; `random_matches_have_consistent_statistics` |
+| WPN-01 | Done | Glock 19 defaults in `[weapon]` |
+| WPN-02 | Done | `fire_rate_is_capped`, `no_fire_while_sprinting_or_reloading_and_no_auto_reload`, `muzzle_inside_wall_impacts_immediately` |
+| WPN-03 | Done | `spread_statistics` (mean ~0, sd 0.8° still / 2.0° moving), `recoil_bloom_grows_and_recovers` |
+| WPN-04 | Done | `reload_arithmetic_and_timing`, `sprinting_pauses_reload`; ReloadStart/ReloadEnd events |
+| WPN-05 | Done | `dry_fire_clicks_at_most_every_half_second` |
+| WPN-06 | Done | `chamber_plus_one_mode` |
+| BUL-01 | Done | swept segment vs DDA walls and ray-circle soldiers, earliest hit (`bullets_cannot_tunnel_through_one_tile_wall`, `bullets_cannot_tunnel_through_soldier`, `earliest_hit_wins_and_friendly_fire_toggle`) |
+| BUL-02 | Done | walls stop bullets, impact point and face recorded (`wall_in_front_of_soldier_blocks`) |
+| BUL-03 | Done | `bullet.rs`: `mean_damage_matches_table_15`, `damage_distribution_by_quality` |
+| BUL-04 | Done | `earliest_hit_wins_and_friendly_fire_toggle`, `shooter_never_hits_self` |
+| BUL-05 | Done (events) | ShotFired/BulletHitWall/BulletHitSoldier/BulletExpired with exact positions; encoded into replays in M5 |
+| BUL-06 | Done | bullet pool `Vec::with_capacity` sized from config; in-place removal |
+| SIM-01 | Done | fixed timestep; phases in SPEC 12.2 order (`Match::step`) |
+| SIM-02 | Done | `timeout_results`, `simultaneous_kill_is_a_draw`, elimination |
+| SIM-05 | Done | `Match::team_stats` (kills, deaths, damage, friendly fire, shots, hits, accuracy, survivors, HP, commands, nearest-teammate spacing, first kill time, duration) |
