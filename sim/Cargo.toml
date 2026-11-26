@@ -22,3 +22,10 @@ panic = "abort"
 [profile.bench]
 lto = "fat"
 codegen-units = 1
+
+# Tests exercise thousands of maps and long matches; optimize them even in debug builds.
+[profile.test]
+opt-level = 3
+
+[profile.dev.package."*"]
+opt-level = 2

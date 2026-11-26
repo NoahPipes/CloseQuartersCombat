@@ -730,7 +730,7 @@ impl Config {
             e.push("bullets.min_damage must be <= max_damage".into());
         }
         let se = &self.sensors;
-        if se.rays_per_set == 0 || se.rays_per_set.is_multiple_of(2) {
+        if se.rays_per_set == 0 || se.rays_per_set % 2 == 0 {
             e.push("sensors.rays_per_set must be odd (there must be a centre ray)".into());
         }
         if se.fov_deg <= 0.0 || se.fov_deg > 360.0 {

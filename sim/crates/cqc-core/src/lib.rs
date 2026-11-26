@@ -4,7 +4,15 @@
 //! match runner and replay encoding. No rendering, audio, networking or file-system access;
 //! callers pass data in and get data out.
 
+#![allow(
+    clippy::needless_range_loop,
+    clippy::too_many_arguments,
+    clippy::manual_is_multiple_of
+)]
+
 pub mod config;
+pub mod geom;
+pub mod map;
 pub mod rng;
 
 pub use config::Config;
