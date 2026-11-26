@@ -1,0 +1,5 @@
+# Pinned so CI, laptops and Hellbender build the same compiler output (SPEC 12.4) and new
+# clippy lints in later releases do not break CI. rustup installs it automatically.
+[toolchain]
+channel = "1.97.0"
+components = ["rustfmt", "clippy"]
