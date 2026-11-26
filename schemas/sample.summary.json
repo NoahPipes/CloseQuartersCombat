@@ -6621,6 +6621,12 @@
       "rays_per_set": 5
     },
     "sim_version": "0.1.0",
+    "soldier": {
+      "sprint_speed": 5.0,
+      "sprint_turn_rate_dps": 180.0,
+      "turn_rate_dps": 360.0,
+      "walk_speed": 1.600000023841858
+    },
     "soldier_radius": 0.25,
     "soldier_stats": [
       {

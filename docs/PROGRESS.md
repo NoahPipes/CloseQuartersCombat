@@ -165,3 +165,11 @@ Commands are run from `sim/` unless noted.
 | VIZ-07 | Done | `src/ui/dashboard.ts`: best/mean/median fitness, win rate vs baseline / HoF / population, timeout fraction, accuracy, friendly fire, commands per match, sigma, match duration; click a chart to list and open that generation's replays. Loads a run folder, a `?run=URL`, or the bundled demo run. e2e `training dashboard charts the demo run...` |
 | Dashboard loads a real run | Done | `public/runs/quick_test/` is the 600-generation learning run (generations.jsonl + 10 replays) |
 | GitHub Pages (owner answer Q12) | Ready | `.github/workflows/pages.yml` (needs Settings -> Pages -> Source: GitHub Actions; runs on pushes to main) |
+
+## Human play (goal G7, owner answer Q13)
+
+| Item | Status | Evidence |
+|----|--------|----------|
+| G7 Human-playable mode, same behaviour as the simulator | Done | `sim/crates/cqc-wasm` compiles `cqc-core` to WebAssembly (C ABI, no wasm-bindgen); `viz/src/ui/play.ts` runs a live match in the browser. You control Blue soldier 0 (WASD, Shift sprint, mouse aim, click/Space shoot, R reload, 1/2/3 commands) against the evolved champion or the scripted bot. Frames stream in the replay frame format into the same renderer. Rust test `live_game_streams_frames_and_matches_the_simulator`; TS `live.test.ts`; e2e `play.spec.ts` |
+| ARC-04 | Kept | the replay player still never re-simulates; human play is a separate live mode |
+| Build | Done | `scripts/build_wasm.sh` (also run by the Pages workflow); `viz/public/play/` holds the wasm, config and champion genome |

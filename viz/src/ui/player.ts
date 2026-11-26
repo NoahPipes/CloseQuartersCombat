@@ -42,6 +42,8 @@ export class PlayerView {
   private summary: HTMLElement;
   private settingsPanel: HTMLElement;
   private muteBtn: HTMLButtonElement;
+  private recordBtn: HTMLButtonElement;
+  private recorder: MediaRecorder | null = null;
   private keyHandler = (e: KeyboardEvent) => this.onKey(e);
   private resizeObs: ResizeObserver;
   private destroyed = false;
@@ -71,9 +73,12 @@ export class PlayerView {
     const settingsBtn = h('button', { title: 'Settings' }, '⚙');
     this.muteBtn = h('button', { title: 'Mute (M)', 'data-testid': 'mute' }, '🔇');
     this.muteBtn.addEventListener('click', () => this.toggleMute());
+    this.recordBtn = h('button', { title: 'Record a WebM clip of the arena' }, '⏺');
+    this.recordBtn.addEventListener('click', () => this.toggleRecording());
+    if (typeof MediaRecorder === 'undefined' || !('captureStream' in HTMLCanvasElement.prototype)) this.recordBtn.style.display = 'none';
     const fullscreen = h('button', { title: 'Fullscreen (F)' }, '⛶');
     fullscreen.addEventListener('click', () => this.toggleFullscreen());
-    const topbar = h('div', { class: 'topbar' }, back, teamTitle(0), h('span', { class: 'vs' }, 'vs'), teamTitle(1), h('span', { class: 'spacer' }), gen, this.clock, this.speedLabel, this.muteBtn, settingsBtn, fullscreen);
+    const topbar = h('div', { class: 'topbar' }, back, teamTitle(0), h('span', { class: 'vs' }, 'vs'), teamTitle(1), h('span', { class: 'spacer' }), gen, this.clock, this.speedLabel, this.muteBtn, this.recordBtn, settingsBtn, fullscreen);
 
     this.panels = [
       new TeamPanel(replay, 0, pal.teamCss[0], (s) => this.select(s)),
@@ -229,6 +234,34 @@ export class PlayerView {
     this.muteBtn.textContent = this.settings.muted ? '🔇' : '🔊';
     this.audio?.setMuted(this.settings.muted);
     this.audio?.setVolume(this.settings.volume);
+  }
+
+  /** Export a clip as WebM with MediaRecorder on the canvas (VIZ-10). */
+  private toggleRecording(): void {
+    if (this.recorder) {
+      this.recorder.stop();
+      return;
+    }
+    const stream = this.canvas.captureStream(60);
+    const type = ['video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/webm'].find((t) => MediaRecorder.isTypeSupported(t)) ?? 'video/webm';
+    const rec = new MediaRecorder(stream, { mimeType: type, videoBitsPerSecond: 6_000_000 });
+    const chunks: Blob[] = [];
+    rec.ondataavailable = (e) => {
+      if (e.data.size > 0) chunks.push(e.data);
+    };
+    rec.onstop = () => {
+      const blob = new Blob(chunks, { type: 'video/webm' });
+      const a = h('a', { href: URL.createObjectURL(blob), download: `cqc-clip-${Math.floor(this.playback.pos)}.webm` });
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 10_000);
+      this.recorder = null;
+      this.recordBtn.textContent = '⏺';
+      this.recordBtn.classList.remove('recording');
+    };
+    rec.start(250);
+    this.recorder = rec;
+    this.recordBtn.textContent = '⏹';
+    this.recordBtn.classList.add('recording');
   }
 
   private toggleFullscreen(): void {
@@ -400,6 +433,7 @@ export class PlayerView {
 
   destroy(): void {
     this.destroyed = true;
+    if (this.recorder?.state === 'recording') this.recorder.stop();
     cancelAnimationFrame(this.raf);
     window.removeEventListener('keydown', this.keyHandler);
     this.resizeObs.disconnect();

@@ -55,8 +55,8 @@ export function parseReplay(b: Uint8Array): Replay {
   i += hlen;
   const n = header.soldiers_per_team * 2;
   const unit = header.position_unit_m ?? 0.001;
-  const nIn = header.debug_channel?.inputs ?? 0;
-  const nOut = header.debug_channel?.outputs ?? 0;
+  const nIn = header.debug_channel?.enabled === false ? 0 : (header.debug_channel?.inputs ?? 0);
+  const nOut = header.debug_channel?.enabled === false ? 0 : (header.debug_channel?.outputs ?? 0);
   need(4);
   const frameCount = dv.getUint32(i, true);
   i += 4;
@@ -71,59 +71,7 @@ export function parseReplay(b: Uint8Array): Replay {
   const reloadProgress = new Uint8Array(frameCount * n);
   const events: ReplayEvent[][] = new Array(frameCount);
   const debug: DebugRecord[][] = new Array(frameCount);
-  for (let f = 0; f < frameCount; f++) {
-    need(4 + n * SOLDIER_RECORD_BYTES + 2);
-    ticks[f] = dv.getUint32(i, true);
-    i += 4;
-    for (let s = 0; s < n; s++) {
-      const k = f * n + s;
-      x[k] = dv.getUint16(i, true) * unit;
-      y[k] = dv.getUint16(i + 2, true) * unit;
-      heading[k] = decodeAngle(dv.getUint16(i + 4, true));
-      hp[k] = b[i + 6];
-      mag[k] = b[i + 7];
-      reserve[k] = b[i + 8];
-      flags[k] = b[i + 9];
-      reloadProgress[k] = b[i + 10];
-      i += SOLDIER_RECORD_BYTES;
-    }
-    const ne = dv.getUint16(i, true);
-    i += 2;
-    if (ne === 0) {
-      events[f] = EMPTY_EVENTS;
-    } else {
-      const evs: ReplayEvent[] = [];
-      for (let e = 0; e < ne; e++) {
-        need(2);
-        const code = b[i];
-        const len = b[i + 1];
-        i += 2;
-        need(len);
-        evs.push(decodeEvent(code, len, dv, i, unit));
-        i += len;
-      }
-      events[f] = evs;
-    }
-    need(1);
-    const nd = b[i];
-    i += 1;
-    if (nd === 0) {
-      debug[f] = EMPTY_DEBUG;
-    } else {
-      const recs: DebugRecord[] = [];
-      for (let d = 0; d < nd; d++) {
-        need(1 + nIn + nOut);
-        const soldier = b[i];
-        const inputs = b.slice(i + 1, i + 1 + nIn);
-        const outputs = new Int8Array(b.slice(i + 1 + nIn, i + 1 + nIn + nOut).buffer);
-        recs.push({ soldier, inputs, outputs });
-        i += 1 + nIn + nOut;
-      }
-      debug[f] = recs;
-    }
-  }
-  if (i !== b.length) throw new ReplayFormatError(`${b.length - i} trailing bytes after the last frame`);
-  return {
+  const r: Replay = {
     formatVersion: version,
     header,
     frameCount,
@@ -142,6 +90,72 @@ export function parseReplay(b: Uint8Array): Replay {
     debug,
     sizeBytes: b.length,
   };
+  for (let f = 0; f < frameCount; f++) i = decodeFrame(b, dv, i, r, f, nIn, nOut);
+  if (i !== b.length) throw new ReplayFormatError(`${b.length - i} trailing bytes after the last frame`);
+  return r;
+}
+
+
+/**
+ * Decode one frame starting at byte `i` of `b` into slot `f` of `r`'s arrays.
+ * Returns the offset just after the frame. Shared by file parsing and live play.
+ */
+export function decodeFrame(b: Uint8Array, dv: DataView, i: number, r: Replay, f: number, nIn: number, nOut: number): number {
+  const n = r.soldierCount;
+  const unit = r.unit;
+  const need = (k: number) => {
+    if (i + k > b.length) throw new ReplayFormatError(`unexpected end of replay at byte ${i}`);
+  };
+  need(4 + n * SOLDIER_RECORD_BYTES + 2);
+  r.ticks[f] = dv.getUint32(i, true);
+  i += 4;
+  for (let s = 0; s < n; s++) {
+    const k = f * n + s;
+    r.x[k] = dv.getUint16(i, true) * unit;
+    r.y[k] = dv.getUint16(i + 2, true) * unit;
+    r.heading[k] = decodeAngle(dv.getUint16(i + 4, true));
+    r.hp[k] = b[i + 6];
+    r.mag[k] = b[i + 7];
+    r.reserve[k] = b[i + 8];
+    r.flags[k] = b[i + 9];
+    r.reloadProgress[k] = b[i + 10];
+    i += SOLDIER_RECORD_BYTES;
+  }
+  const ne = dv.getUint16(i, true);
+  i += 2;
+  if (ne === 0) {
+    r.events[f] = EMPTY_EVENTS;
+  } else {
+    const evs: ReplayEvent[] = [];
+    for (let e = 0; e < ne; e++) {
+      need(2);
+      const code = b[i];
+      const len = b[i + 1];
+      i += 2;
+      need(len);
+      evs.push(decodeEvent(code, len, dv, i, unit));
+      i += len;
+    }
+    r.events[f] = evs;
+  }
+  need(1);
+  const nd = b[i];
+  i += 1;
+  if (nd === 0) {
+    r.debug[f] = EMPTY_DEBUG;
+  } else {
+    const recs: DebugRecord[] = [];
+    for (let d = 0; d < nd; d++) {
+      need(1 + nIn + nOut);
+      const soldier = b[i];
+      const inputs = b.slice(i + 1, i + 1 + nIn);
+      const outputs = new Int8Array(b.slice(i + 1 + nIn, i + 1 + nIn + nOut).buffer);
+      recs.push({ soldier, inputs, outputs });
+      i += 1 + nIn + nOut;
+    }
+    r.debug[f] = recs;
+  }
+  return i;
 }
 
 function decodeEvent(code: number, len: number, dv: DataView, i: number, unit: number): ReplayEvent {

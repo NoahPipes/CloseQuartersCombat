@@ -1,0 +1,13 @@
+[package]
+name = "cqc-wasm"
+description = "CloseQuartersCombat core compiled to WebAssembly for live human play in the visualizer"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+cqc-core = { path = "../cqc-core" }
+serde_json.workspace = true

@@ -120,3 +120,13 @@ tr.clickable:hover { background: rgba(47, 111, 214, 0.08); }
 .gen-replays button { margin: 4px 0; }
 .u-legend { font-size: 12px; }
 :root[data-theme='dark'] .uplot { color: var(--fg); }
+
+/* Human play */
+.play .main { position: relative; }
+.play-hud { position: absolute; left: 10px; top: 10px; background: rgba(20,22,26,0.75); color: #eee; padding: 6px 10px; border-radius: 6px; font-variant-numeric: tabular-nums; pointer-events: none; font-size: 14px; }
+.play-hud:empty { display: none; }
+.play-setup { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 18px 22px; max-width: 520px; box-shadow: 0 10px 40px rgba(0,0,0,0.3); z-index: 5; }
+.play-setup label { display: block; margin: 8px 0; }
+.play-setup h2 { margin-top: 0; }
+.play .stage { cursor: crosshair; }
+button.recording { background: #d63b2f; color: white; }

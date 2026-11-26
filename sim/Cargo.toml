@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["crates/cqc-core", "crates/cqc-sim"]
+members = ["crates/cqc-core", "crates/cqc-sim", "crates/cqc-wasm"]
 
 [workspace.package]
 version = "0.1.0"

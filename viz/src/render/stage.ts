@@ -114,6 +114,12 @@ export class PixiRenderer {
     this.app.renderer.background.color = this.pal.background;
   }
 
+  /** Recompute derived data after frames were appended (live play). */
+  refresh(): void {
+    this.tracers = buildTracers(this.replay);
+    this.analysis = analyze(this.replay);
+  }
+
   resize(): void {
     this.camera.resize(this.app.screen.width, this.app.screen.height);
   }

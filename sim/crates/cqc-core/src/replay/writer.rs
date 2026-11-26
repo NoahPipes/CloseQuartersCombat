@@ -84,6 +84,12 @@ impl ReplayRecorder {
                 "symmetry": cfg.map.symmetry,
             },
             "soldier_radius": p.radius,
+            "soldier": {
+                "walk_speed": p.walk_speed,
+                "sprint_speed": p.sprint_speed,
+                "turn_rate_dps": p.turn_rate.to_degrees(),
+                "sprint_turn_rate_dps": p.sprint_turn_rate.to_degrees(),
+            },
             "soldiers_per_team": p.n_team,
             "max_hp": p.max_hp,
             "weapon": {
@@ -200,6 +206,21 @@ impl ReplayRecorder {
             self.body.len() - start,
             PAYLOAD_BYTES[code as usize] as usize
         );
+    }
+
+    /// The static header (no result or statistics yet), for live streaming.
+    pub fn header_json(&self) -> String {
+        serde_json::to_string(&self.header_static).expect("header serializes")
+    }
+
+    /// Frame bytes recorded since the last call (live streaming); clears the buffer.
+    pub fn take_frames(&mut self) -> Vec<u8> {
+        std::mem::take(&mut self.body)
+    }
+
+    /// Number of frames recorded so far.
+    pub fn frame_count(&self) -> u32 {
+        self.frames
     }
 
     /// Finish the replay: build the header (with result and statistics) and return the

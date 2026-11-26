@@ -39,6 +39,7 @@ export interface ReplayHeader {
   position_unit_m?: number;
   map: { grid_size: number; tile_size_m: number; rows: string[]; spawn_depth?: number };
   soldier_radius: number;
+  soldier?: { walk_speed: number; sprint_speed: number; turn_rate_dps: number; sprint_turn_rate_dps: number };
   soldiers_per_team: number;
   max_hp?: number;
   weapon: {

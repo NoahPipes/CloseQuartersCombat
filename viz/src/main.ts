@@ -4,6 +4,7 @@ import { loadReplay } from './replay/parser';
 import { loadSettings } from './settings';
 import { Dashboard, type RunSource } from './ui/dashboard';
 import { Library, type IndexEntry } from './ui/library';
+import { PlayView } from './ui/play';
 import { PlayerView } from './ui/player';
 
 const DEMO_RUN = './runs/quick_test/';
@@ -14,6 +15,7 @@ document.documentElement.dataset.theme = settings.darkMode ? 'dark' : 'light';
 const audio = new AudioEngine();
 let player: PlayerView | null = null;
 let dashboard: Dashboard | null = null;
+let play: PlayView | null = null;
 let currentRun: RunSource | null = null;
 let backTarget: 'library' | 'dashboard' = 'library';
 
@@ -22,13 +24,22 @@ const library = new Library({
   openRunFiles: (files) => void loadRunFromFiles(files),
   openDashboard: () => void openDashboard(),
   openDemoRun: () => void library.openUrl(`${DEMO_RUN}replays/index.json`),
+  openHumanPlay: () => showPlay(),
 });
+
+function showPlay(): void {
+  clear();
+  play = new PlayView(settings, showLibrary, audio, showPlay);
+  app.replaceChildren(play.el);
+}
 
 function clear(): void {
   player?.destroy();
   player = null;
   dashboard?.destroy();
   dashboard = null;
+  play?.destroy();
+  play = null;
 }
 
 function showLibrary(): void {
@@ -113,5 +124,6 @@ showLibrary();
 const params = new URLSearchParams(location.search);
 const q = params.get('replay');
 if (q) void library.openUrl(q);
+if (params.get('play') !== null) showPlay();
 const run = params.get('run');
 if (run) void openDashboard(run.endsWith('/') ? run : `${run}/`);

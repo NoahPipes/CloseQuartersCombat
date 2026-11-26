@@ -9,6 +9,19 @@ generations through a mutation-only genetic algorithm.
 * **`docs/SPEC.md`**: the full specification (requirement IDs referenced throughout the code).
 * **`docs/DECISIONS.md`**: how open questions and spec gaps were resolved.
 
+## Visualizer features
+
+* **Replay player**: PixiJS arena with hatched walls, soldiers with right-side guns, dashed tracers,
+  muzzle flashes, casings, sparks, hit puffs, speech bubbles for voice commands, vision cones,
+  health and reload rings, kill feed, team panels, a soldier inspector showing the brain's live
+  inputs and outputs, debug sensor rays, and a timeline with kill markers. Synthesized sound.
+* **Training dashboard**: charts from `generations.jsonl` (fitness, win rates, accuracy, friendly
+  fire, commands, sigma); click a generation to watch its replays.
+* **Human play**: play a match yourself against an evolved brain. The browser runs the real
+  simulator compiled to WebAssembly, so the rules are identical to training.
+
+Open a training run's folder (or drag in `.cqr` files) from the library screen. A demo run is bundled.
+
 ## Quick start
 
 Simulator:
