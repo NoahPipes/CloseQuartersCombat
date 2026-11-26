@@ -1,5 +1,218 @@
-//! Sensors (SPEC 9). Filled in milestone M4.
+//! Sensors: the neural network input vector (SPEC 9; SEN-01..SEN-07).
+//!
+//! Layout (SPEC 9.6): wall rays, enemy rays, friend rays (each `rays_per_set`, from the most
+//! counterclockwise to the most clockwise), own health, team average health, magazine,
+//! heard commands 1..3, then enabled optional inputs (9.7) and recurrent memory (11.4).
 
+use crate::config::{SensorMode, TeamHealthMode};
+use crate::geom::{ray_circle, wrap_angle, Vec2};
+use crate::map::Map;
 use crate::match_runner::Match;
+use crate::params::Params;
+use crate::soldier::Soldier;
 
-pub fn sense_all(_m: &mut Match) {}
+/// Closeness encoding (SPEC 9.3): 0 = nothing / max range, 1 = touching.
+#[inline]
+pub fn closeness(d: Option<f32>, range: f32) -> f32 {
+    match d {
+        None => 0.0,
+        Some(d) => 1.0 - d.min(range).max(0.0) / range,
+    }
+}
+
+/// Compute input vectors for all living soldiers (dead rows are zeroed).
+pub fn sense_all(m: &mut Match) {
+    let ni = m.p.n_inputs;
+    let tick = m.tick;
+    for i in 0..m.soldiers.len() {
+        let row = &mut m.inputs[i * ni..(i + 1) * ni];
+        if !m.soldiers[i].alive {
+            row.fill(0.0);
+            continue;
+        }
+        let mem = &m.memory[i * m.p.memory..(i + 1) * m.p.memory];
+        let seen = sense_one(&m.p, m.map, &m.soldiers, i, tick, mem, row);
+        m.soldiers[i].enemy_in_view = seen;
+    }
+}
+
+/// Fill `row` for soldier `i`. Returns whether any enemy is visible.
+pub fn sense_one(
+    p: &Params,
+    map: &Map,
+    soldiers: &[Soldier],
+    i: usize,
+    tick: u32,
+    memory: &[f32],
+    row: &mut [f32],
+) -> bool {
+    let me = &soldiers[i];
+    let r = p.rays;
+    let range = p.sensor_range;
+    let (sh, ch) = me.heading.sin_cos();
+    // Wall rays (both modes).
+    let mut wall_t = [0.0f32; 64];
+    for k in 0..r {
+        let (rc, rs) = (p.ray_cos[k], p.ray_sin[k]);
+        let dir = Vec2::new(ch * rc - sh * rs, sh * rc + ch * rs);
+        let hit = map.raycast(me.pos, dir, range);
+        wall_t[k] = hit.map_or(range, |h| h.t);
+        row[k] = closeness(hit.map(|h| h.t), range);
+    }
+    let mut enemy = [f32::INFINITY; 64];
+    let mut friend = [f32::INFINITY; 64];
+    match p.sensor_mode {
+        SensorMode::Rays => {
+            for k in 0..r {
+                let (rc, rs) = (p.ray_cos[k], p.ray_sin[k]);
+                let dir = Vec2::new(ch * rc - sh * rs, sh * rc + ch * rs);
+                for (j, o) in soldiers.iter().enumerate() {
+                    if j == i || !o.alive {
+                        continue;
+                    }
+                    if let Some(t) = ray_circle(me.pos, dir, o.pos, p.radius) {
+                        if t < wall_t[k] && t <= range {
+                            let slot = if o.team == me.team {
+                                &mut friend[k]
+                            } else {
+                                &mut enemy[k]
+                            };
+                            if t < *slot {
+                                *slot = t;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        SensorMode::Sectors => {
+            // Sectors tile the field of view: sector k covers [-fov/2 + k*w, -fov/2 + (k+1)*w).
+            let w = 2.0 * p.sector_half_width;
+            let start = -(r as f32) * p.sector_half_width;
+            for (j, o) in soldiers.iter().enumerate() {
+                if j == i || !o.alive {
+                    continue;
+                }
+                let rel = o.pos - me.pos;
+                let dist = rel.length();
+                let surface = (dist - p.radius).max(0.0);
+                if surface > range {
+                    continue;
+                }
+                let bearing = wrap_angle(rel.y.atan2(rel.x) - me.heading);
+                let f = (bearing - start) / w;
+                if !(0.0..r as f32).contains(&f) {
+                    continue;
+                }
+                let k = (f as usize).min(r - 1);
+                let slot = if o.team == me.team {
+                    &mut friend[k]
+                } else {
+                    &mut enemy[k]
+                };
+                if surface >= *slot {
+                    continue;
+                }
+                // Line of sight to the entity's centre.
+                if dist > 0.0 && map.raycast(me.pos, rel * (1.0 / dist), dist).is_some() {
+                    continue;
+                }
+                *slot = surface;
+            }
+        }
+    }
+    let mut seen = false;
+    for k in 0..r {
+        let e = if enemy[k].is_finite() {
+            Some(enemy[k])
+        } else {
+            None
+        };
+        let f = if friend[k].is_finite() {
+            Some(friend[k])
+        } else {
+            None
+        };
+        row[r + k] = closeness(e, range);
+        row[2 * r + k] = closeness(f, range);
+        seen |= e.is_some();
+    }
+    // Scalars (SPEC 9.4).
+    let mut b = 3 * r;
+    row[b] = (me.hp / p.max_hp).clamp(0.0, 1.0);
+    let (mut sum, mut alive) = (0.0f32, 0usize);
+    let mut enemies_alive = 0usize;
+    for o in soldiers {
+        if o.team == me.team {
+            if o.alive {
+                sum += o.hp.max(0.0);
+                alive += 1;
+            }
+        } else if o.alive {
+            enemies_alive += 1;
+        }
+    }
+    row[b + 1] = match p.team_health_mode {
+        TeamHealthMode::All => sum / (p.max_hp * p.n_team as f32),
+        TeamHealthMode::AliveOnly => {
+            if alive > 0 {
+                sum / (p.max_hp * alive as f32)
+            } else {
+                0.0
+            }
+        }
+    }
+    .clamp(0.0, 1.0);
+    row[b + 2] = (me.mag as f32 / p.mag_capacity as f32).min(1.0);
+    row[b + 3] = me.heard[0];
+    row[b + 4] = me.heard[1];
+    row[b + 5] = me.heard[2];
+    b += 6;
+    // Optional inputs (SPEC 9.7), in a fixed order.
+    if p.extra_reloading {
+        row[b] = if me.reloading() { 1.0 } else { 0.0 };
+        b += 1;
+    }
+    if p.extra_reserve {
+        row[b] = if p.reserve_rounds > 0 {
+            (me.reserve as f32 / p.reserve_rounds as f32).min(1.0)
+        } else {
+            0.0
+        };
+        b += 1;
+    }
+    if p.extra_enemies_alive {
+        row[b] = enemies_alive as f32 / p.n_team as f32;
+        b += 1;
+    }
+    if p.extra_time_left {
+        row[b] = (1.0 - tick as f32 / p.max_ticks as f32).clamp(0.0, 1.0);
+        b += 1;
+    }
+    if p.extra_damage_taken {
+        row[b] = me.damage_signal;
+        b += 1;
+    }
+    row[b..b + p.memory].copy_from_slice(memory);
+    seen
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::config::Config;
+
+    #[test]
+    fn closeness_encoding() {
+        assert_eq!(closeness(None, 40.0), 0.0);
+        assert_eq!(closeness(Some(0.0), 40.0), 1.0);
+        assert_eq!(closeness(Some(10.0), 40.0), 0.75);
+        assert_eq!(closeness(Some(50.0), 40.0), 0.0);
+    }
+
+    #[test]
+    fn param_angles() {
+        let p = Params::new(&Config::default());
+        assert_eq!(p.rays, 5);
+    }
+}

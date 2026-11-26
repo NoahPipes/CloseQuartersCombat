@@ -63,3 +63,27 @@ Commands are run from `sim/` unless noted.
 | SIM-01 | Done | fixed timestep; phases in SPEC 12.2 order (`Match::step`) |
 | SIM-02 | Done | `timeout_results`, `simultaneous_kill_is_a_draw`, elimination |
 | SIM-05 | Done | `Match::team_stats` (kills, deaths, damage, friendly fire, shots, hits, accuracy, survivors, HP, commands, nearest-teammate spacing, first kill time, duration) |
+
+## M4 Sensors, brain, baseline
+
+| ID | Status | Evidence (`sim/crates/cqc-core/tests/sensors_brain.rs` unless noted) |
+|----|--------|----------|
+| SEN-01 | Done | `input_vector_order_and_ranges_rays_mode` (21-value order, closeness, scalars) |
+| SEN-02 | Done | rays at -60..60° (`params.rs` `baseline_vector_sizes`), wall occlusion (`enemy_rays_occluded_by_walls_and_dead_invisible`) |
+| SEN-03 | Done | DDA walls + exact ray–circle tests (`geom.rs`, `raycast.rs`) |
+| SEN-04 | Done | `hearing_radius_decay_and_team_filter`, `hearing_blocked_by_walls_only_when_configured` |
+| SEN-05 | Done | `optional_inputs_in_order`; input size derived from flags (`params.rs` `input_size_follows_flags`) |
+| SEN-06 | Done | sector mode, default per owner answer (`thin_rays_have_gaps_sector_mode_does_not`, `sector_mode_respects_walls_and_range`) |
+| SEN-07 | Done | dead soldiers invisible to every ray set |
+| ACT-03 | Done | command emission with threshold and cooldown (`action.rs` tests, hearing test cooldown) |
+| NN-01 | Done | flat `Vec<f32>` per genome, no ML framework (`brain/nn.rs`) |
+| NN-02 | Done | pre-allocated `Scratch`, deterministic; allocation test in M6 (PERF-03) |
+| NN-03 | Done | `[network] hidden`, `hidden_activation`; sizes from `Params` (`relu_hidden`) |
+| NN-04 | Done | team batched inference; `batched_equals_unbatched` |
+| NN-05 | Done | Elman memory, default 4 units (`memory_outputs_feed_back_as_inputs`) |
+| NN-06 | Done | genome JSON with architecture (`brain/genome.rs` `json_round_trip`) |
+| NN-07 | Done | optional deterministic `fast_tanh` (`fast_tanh_close_and_odd`) |
+| SIM-03 | Done | `same_seeds_give_identical_frame_hashes` (frame hash of every tick) |
+| SIM-04 | Done | generic `Recorder` with `NoRecorder` (`ENABLED = false` skips event collection); `recording_does_not_change_the_match` |
+| SIM-06 | Done | `ControllerSpec`: brain, baseline, dummy, random, external |
+| 20.3 Scripted vs dummy | Done | baseline beats dummy 98% (100x100 sectors), 99% (30x30 sectors), 98% (30x30 rays); threshold 95% |

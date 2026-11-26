@@ -11,6 +11,8 @@
 )]
 
 pub mod action;
+pub mod baseline_bot;
+pub mod brain;
 pub mod bullet;
 pub mod config;
 pub mod controller;
@@ -20,6 +22,7 @@ pub mod map;
 pub mod match_runner;
 pub mod params;
 pub mod physics;
+pub mod replay;
 pub mod rng;
 pub mod sensors;
 pub mod soldier;

@@ -558,6 +558,10 @@ pub struct BaselineConfig {
     pub wander_change_s: f64,
     /// After losing sight of an enemy, keep turning toward its last side for this long.
     pub search_memory_s: f64,
+    /// Sector mode: small aiming step (degrees) used to find the edge of the centre sector.
+    pub fine_step_deg: f64,
+    /// Walk toward enemies farther than this; stop and shoot inside it.
+    pub engage_distance_m: f64,
 }
 
 impl Default for BaselineConfig {
@@ -570,6 +574,8 @@ impl Default for BaselineConfig {
             wander_turn: 0.15,
             wander_change_s: 1.0,
             search_memory_s: 0.5,
+            fine_step_deg: 3.0,
+            engage_distance_m: 15.0,
         }
     }
 }
@@ -730,6 +736,9 @@ impl Config {
             e.push("bullets.min_damage must be <= max_damage".into());
         }
         let se = &self.sensors;
+        if se.rays_per_set > 63 {
+            e.push("sensors.rays_per_set must be at most 63".into());
+        }
         if se.rays_per_set == 0 || se.rays_per_set % 2 == 0 {
             e.push("sensors.rays_per_set must be odd (there must be a centre ray)".into());
         }

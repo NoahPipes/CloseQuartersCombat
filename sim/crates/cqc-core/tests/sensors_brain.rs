@@ -1,0 +1,472 @@
+//! SPEC 20.1 Sensors, Neural network and Match determinism; SPEC 20.3 baseline vs dummy (M4).
+
+use cqc_core::action::Action;
+use cqc_core::brain::genome::genome_id;
+use cqc_core::brain::Genome;
+use cqc_core::config::{Config, SensorMode, TeamHealthMode};
+use cqc_core::controller::{Controller, ControllerSpec};
+use cqc_core::geom::Vec2;
+use cqc_core::map::gen::generate;
+use cqc_core::map::Map;
+use cqc_core::match_runner::Match;
+use cqc_core::params::Params;
+use cqc_core::replay::HashRecorder;
+use cqc_core::rng::Rng;
+use cqc_core::sensors::sense_all;
+
+const OPEN: &str = "\
+######################
+#B..................R#
+#....................#
+#....................#
+#....................#
+#....................#
+#....................#
+#....................#
+#....................#
+#....................#
+#..........#.........#
+#..........#.........#
+#..........#.........#
+#....................#
+#....................#
+#....................#
+#....................#
+#....................#
+#....................#
+#....................#
+#B..................R#
+######################
+";
+
+fn cfg(mode: SensorMode, per_team: usize) -> Config {
+    let mut c = Config::default();
+    c.sensors.mode = mode;
+    c.sensors.extra.memory = 0;
+    c.match_.soldiers_per_team = per_team;
+    c.map.spawn_jitter_m = 0.0;
+    c
+}
+
+fn scene<'a>(c: &Config, map: &'a Map, place: &[(f32, f32, f32)]) -> Match<'a> {
+    let mut m = Match::new(c, map, 1, [Controller::External, Controller::External]);
+    for (i, &(x, y, h)) in place.iter().enumerate() {
+        m.soldiers[i].pos = Vec2::new(x, y);
+        m.soldiers[i].heading = h.to_radians();
+    }
+    for o in m.overrides.iter_mut() {
+        *o = Some(Action::IDLE);
+    }
+    m
+}
+
+fn row<'a>(m: &'a Match, i: usize) -> &'a [f32] {
+    let ni = m.p.n_inputs;
+    &m.inputs[i * ni..(i + 1) * ni]
+}
+
+fn approx(a: f32, b: f32) -> bool {
+    (a - b).abs() < 1e-4
+}
+
+#[test]
+fn input_vector_order_and_ranges_rays_mode() {
+    let c = cfg(SensorMode::Rays, 2);
+    let map = Map::from_text(OPEN, 1.0).unwrap();
+    // Blue 0 at (5.5, 5.5) facing east; Red 2 straight ahead at 15.5; Blue 1 at +30° (clockwise).
+    let d30 = 4.0f32;
+    let place = [
+        (5.5, 5.5, 0.0),
+        (
+            5.5 + d30 * 30f32.to_radians().cos(),
+            5.5 + d30 * 30f32.to_radians().sin(),
+            0.0,
+        ),
+        (15.5, 5.5, 180.0),
+        (18.5, 18.5, 180.0),
+    ];
+    let mut m = scene(&c, &map, &place);
+    m.soldiers[0].hp = 50.0;
+    m.soldiers[0].mag = 6;
+    m.soldiers[0].heard = [0.0, 0.7, 0.0];
+    sense_all(&mut m);
+    let r = row(&m, 0);
+    assert_eq!(r.len(), 21);
+    assert!(r.iter().all(|v| (0.0..=1.0).contains(v)));
+    // Wall ray R3 (straight ahead) hits the east wall at x = 21: distance 15.5.
+    assert!(approx(r[2], 1.0 - 15.5 / 40.0), "{}", r[2]);
+    // Enemy on R3 at surface distance 9.75.
+    assert!(approx(r[5 + 2], 1.0 - 9.75 / 40.0), "{}", r[7]);
+    assert_eq!(r[5], 0.0);
+    assert_eq!(r[9], 0.0);
+    // Friend on R4 (+30°) at 4 - 0.25.
+    assert!(approx(r[10 + 3], 1.0 - 3.75 / 40.0), "{}", r[13]);
+    assert_eq!(r[10 + 2], 0.0);
+    // Scalars.
+    assert!(approx(r[15], 0.5));
+    assert!(approx(r[16], 150.0 / 200.0));
+    assert!(approx(r[17], 6.0 / 15.0));
+    assert_eq!(&r[18..21], &[0.0, 0.7, 0.0]);
+    assert!(m.soldiers[0].enemy_in_view);
+}
+
+#[test]
+fn enemy_rays_occluded_by_walls_and_dead_invisible() {
+    let c = cfg(SensorMode::Rays, 1);
+    let map = Map::from_text(OPEN, 1.0).unwrap();
+    // Wall column 11 rows 10..=12 between them.
+    let mut m = scene(&c, &map, &[(5.5, 11.5, 0.0), (16.5, 11.5, 180.0)]);
+    sense_all(&mut m);
+    assert_eq!(row(&m, 0)[7], 0.0, "occluded");
+    let mut m = scene(&c, &map, &[(5.5, 5.5, 0.0), (16.5, 5.5, 180.0)]);
+    sense_all(&mut m);
+    assert!(row(&m, 0)[7] > 0.0);
+    m.soldiers[1].alive = false;
+    sense_all(&mut m);
+    assert_eq!(row(&m, 0)[7], 0.0, "dead soldiers are not detected");
+    assert!(!m.soldiers[0].enemy_in_view);
+}
+
+#[test]
+fn thin_rays_have_gaps_sector_mode_does_not() {
+    let map = Map::from_text(OPEN, 1.0).unwrap();
+    // Enemy at +15° (between R3 and R4), 8 m away.
+    let a = 15f32.to_radians();
+    let place = [
+        (5.5, 5.5, 0.0),
+        (5.5 + 8.0 * a.cos(), 5.5 + 8.0 * a.sin(), 180.0),
+    ];
+    let mut m = scene(&cfg(SensorMode::Rays, 1), &map, &place);
+    sense_all(&mut m);
+    assert!(
+        row(&m, 0)[5..10].iter().all(|&v| v == 0.0),
+        "invisible between thin rays"
+    );
+    let mut m = scene(&cfg(SensorMode::Sectors, 1), &map, &place);
+    sense_all(&mut m);
+    let r = row(&m, 0);
+    // Sectors tile 120°: [-60,-36), [-36,-12), [-12,12), [12,36), [36,60]: +15° is sector 4 (index 3).
+    assert!(approx(r[5 + 3], 1.0 - 7.75 / 40.0), "{:?}", &r[5..10]);
+    assert_eq!(r[5 + 2], 0.0);
+    // Outside the field of view (behind) is never seen.
+    let mut m = scene(
+        &cfg(SensorMode::Sectors, 1),
+        &map,
+        &[(5.5, 5.5, 180.0), place[1]],
+    );
+    sense_all(&mut m);
+    assert!(row(&m, 0)[5..10].iter().all(|&v| v == 0.0));
+}
+
+#[test]
+fn sector_mode_respects_walls_and_range() {
+    let map = Map::from_text(OPEN, 1.0).unwrap();
+    let mut m = scene(
+        &cfg(SensorMode::Sectors, 1),
+        &map,
+        &[(5.5, 11.5, 0.0), (16.5, 11.5, 180.0)],
+    );
+    sense_all(&mut m);
+    assert_eq!(row(&m, 0)[7], 0.0);
+    let mut c = cfg(SensorMode::Sectors, 1);
+    c.sensors.max_range_m = 5.0;
+    let mut m = scene(&c, &map, &[(5.5, 5.5, 0.0), (16.5, 5.5, 180.0)]);
+    sense_all(&mut m);
+    assert_eq!(row(&m, 0)[7], 0.0, "beyond sensor range");
+}
+
+#[test]
+fn team_health_modes() {
+    let map = Map::from_text(OPEN, 1.0).unwrap();
+    let place = [
+        (3.5, 3.5, 0.0),
+        (3.5, 6.5, 0.0),
+        (18.5, 3.5, 180.0),
+        (18.5, 6.5, 180.0),
+    ];
+    let mut c = cfg(SensorMode::Rays, 2);
+    let mut m = scene(&c, &map, &place);
+    m.soldiers[1].alive = false;
+    m.soldiers[1].hp = 0.0;
+    sense_all(&mut m);
+    assert!(approx(row(&m, 0)[16], 0.5), "dead count as 0");
+    c.sensors.team_health_mode = TeamHealthMode::AliveOnly;
+    let mut m = scene(&c, &map, &place);
+    m.soldiers[1].alive = false;
+    sense_all(&mut m);
+    assert!(approx(row(&m, 0)[16], 1.0));
+}
+
+#[test]
+fn optional_inputs_in_order() {
+    let map = Map::from_text(OPEN, 1.0).unwrap();
+    let mut c = cfg(SensorMode::Rays, 2);
+    c.sensors.extra.reloading = true;
+    c.sensors.extra.reserve_ammo = true;
+    c.sensors.extra.enemies_alive = true;
+    c.sensors.extra.time_left = true;
+    c.sensors.extra.damage_taken = true;
+    c.sensors.extra.memory = 2;
+    let place = [
+        (3.5, 3.5, 0.0),
+        (3.5, 6.5, 0.0),
+        (18.5, 3.5, 180.0),
+        (18.5, 6.5, 180.0),
+    ];
+    let mut m = scene(&c, &map, &place);
+    assert_eq!(m.p.n_inputs, 21 + 5 + 2);
+    m.soldiers[0].reload_timer = 1.0;
+    m.soldiers[0].reserve = 15;
+    m.soldiers[0].damage_signal = 0.4;
+    m.soldiers[3].alive = false;
+    m.tick = m.p.max_ticks / 4;
+    m.memory[0] = 0.25;
+    m.memory[1] = -0.5;
+    sense_all(&mut m);
+    let r = row(&m, 0);
+    assert_eq!(r[21], 1.0);
+    assert!(approx(r[22], 15.0 / 45.0));
+    assert!(approx(r[23], 0.5));
+    assert!(approx(r[24], 0.75));
+    assert!(approx(r[25], 0.4));
+    assert_eq!(&r[26..28], &[0.25, -0.5]);
+}
+
+#[test]
+fn hearing_radius_decay_and_team_filter() {
+    let map = Map::from_text(OPEN, 1.0).unwrap();
+    let c = cfg(SensorMode::Rays, 3);
+    // Blue 0 speaks; Blue 1 within 10 m, Blue 2 at 15 m; Red 3 within 3 m.
+    let place = [
+        (3.5, 3.5, 0.0),
+        (3.5, 10.5, 0.0),
+        (18.5, 3.5, 0.0),
+        (6.5, 3.5, 0.0),
+        (18.5, 18.5, 0.0),
+        (18.5, 15.5, 0.0),
+    ];
+    let mut m = scene(&c, &map, &place);
+    m.emit_events = true;
+    m.overrides[0] = Some(Action {
+        command: 2,
+        ..Action::IDLE
+    });
+    m.step();
+    assert_eq!(m.soldiers[1].heard, [0.0, 1.0, 0.0]);
+    assert_eq!(m.soldiers[2].heard, [0.0; 3], "outside hearing radius");
+    assert_eq!(m.soldiers[3].heard, [0.0; 3], "enemies never hear");
+    assert_eq!(
+        m.soldiers[0].heard, [0.0; 3],
+        "speaker does not hear itself"
+    );
+    assert!(m.events.iter().any(|e| matches!(
+        e,
+        cqc_core::event::Event::Command {
+            soldier: 0,
+            command: 2,
+            heard_by: 0b10
+        }
+    )));
+    // Cooldown: an immediate second command is not sent.
+    m.step();
+    assert_eq!(m.soldiers[0].stats.commands_sent[1], 1);
+    // Linear decay to 0 over 1 s.
+    m.overrides[0] = Some(Action::IDLE);
+    for _ in 0..29 {
+        m.step();
+    }
+    assert!(
+        (m.soldiers[1].heard[1] - 0.5).abs() < 0.02,
+        "{}",
+        m.soldiers[1].heard[1]
+    );
+    for _ in 0..40 {
+        m.step();
+    }
+    assert_eq!(m.soldiers[1].heard[1], 0.0);
+}
+
+#[test]
+fn hearing_blocked_by_walls_only_when_configured() {
+    let map = Map::from_text(OPEN, 1.0).unwrap();
+    let place = [
+        (9.5, 11.5, 0.0),
+        (13.5, 11.5, 0.0),
+        (18.5, 2.5, 0.0),
+        (18.5, 18.5, 0.0),
+    ];
+    let mut c = cfg(SensorMode::Rays, 2);
+    let mut m = scene(&c, &map, &place);
+    m.overrides[0] = Some(Action {
+        command: 1,
+        ..Action::IDLE
+    });
+    m.step();
+    assert_eq!(m.soldiers[1].heard[0], 1.0, "voices pass walls by default");
+    c.comms.require_los = true;
+    let mut m = scene(&c, &map, &place);
+    m.overrides[0] = Some(Action {
+        command: 1,
+        ..Action::IDLE
+    });
+    m.step();
+    assert_eq!(m.soldiers[1].heard[0], 0.0);
+}
+
+#[test]
+fn memory_outputs_feed_back_as_inputs() {
+    let mut c = Config::default();
+    c.map.grid_size = 30;
+    c.sensors.extra.memory = 3;
+    let map = generate(&c, 1);
+    let g = Genome::random(&c, genome_id(0, 0), 0, &mut Rng::new(4));
+    let p = Params::new(&c);
+    let ctl = [
+        ControllerSpec::Brain(&g).build(&c, &p, 1, 0),
+        ControllerSpec::Dummy.build(&c, &p, 1, 1),
+    ];
+    let mut m = Match::new(&c, &map, 1, ctl);
+    m.step(); // brain tick 0: memory inputs 0, outputs stored
+    let no = m.p.n_outputs;
+    let mem_out: Vec<f32> = m.raw_outputs[9..12].to_vec();
+    assert!(mem_out.iter().any(|v| *v != 0.0));
+    assert_eq!(&m.memory[0..3], &mem_out[..]);
+    for _ in 0..3 {
+        m.step();
+    }
+    m.step(); // next brain tick senses the stored memory
+    let mb = m.p.memory_input_base();
+    assert_eq!(&m.inputs[mb..mb + 3], &mem_out[..]);
+    assert_eq!(no, 12);
+}
+
+fn win_rate_vs_dummy(c: &Config, matches: u64) -> f64 {
+    let threads = std::thread::available_parallelism()
+        .map(|n| n.get())
+        .unwrap_or(1) as u64;
+    let wins: u64 = std::thread::scope(|s| {
+        (0..threads)
+            .map(|t| {
+                s.spawn(move || {
+                    let p = Params::new(c);
+                    let mut w = 0;
+                    let mut seed = t;
+                    while seed < matches {
+                        let map = generate(c, seed + 1000);
+                        let side = (seed % 2) as u8;
+                        let specs = if side == 0 {
+                            [ControllerSpec::Baseline, ControllerSpec::Dummy]
+                        } else {
+                            [ControllerSpec::Dummy, ControllerSpec::Baseline]
+                        };
+                        let ctl = [
+                            specs[0].build(c, &p, seed, 0),
+                            specs[1].build(c, &p, seed, 1),
+                        ];
+                        let r = Match::new(c, &map, seed, ctl).run();
+                        w += (r.winner == Some(side)) as u64;
+                        seed += threads;
+                    }
+                    w
+                })
+            })
+            .collect::<Vec<_>>()
+            .into_iter()
+            .map(|h| h.join().unwrap())
+            .sum()
+    });
+    wins as f64 / matches as f64
+}
+
+#[test]
+fn baseline_beats_dummy_default_config() {
+    let rate = win_rate_vs_dummy(&Config::default(), 100);
+    eprintln!("baseline vs dummy (100x100, sectors): {rate}");
+    assert!(rate > 0.95, "win rate {rate}");
+}
+
+#[test]
+fn baseline_beats_dummy_small_arena_and_rays_mode() {
+    let mut c = Config::default();
+    c.map.grid_size = 30;
+    let rate = win_rate_vs_dummy(&c, 100);
+    eprintln!("baseline vs dummy (30x30, sectors): {rate}");
+    assert!(rate > 0.95, "win rate {rate}");
+    c.sensors.mode = SensorMode::Rays;
+    let rate = win_rate_vs_dummy(&c, 100);
+    eprintln!("baseline vs dummy (30x30, rays): {rate}");
+    assert!(rate > 0.95, "win rate {rate}");
+}
+
+#[test]
+fn same_seeds_give_identical_frame_hashes() {
+    let mut c = Config::default();
+    c.map.grid_size = 40;
+    let g0 = Genome::random(&c, genome_id(0, 0), 0, &mut Rng::new(10));
+    let g1 = Genome::random(&c, genome_id(0, 1), 0, &mut Rng::new(11));
+    let p = Params::new(&c);
+    let run = |a: ControllerSpec, b: ControllerSpec| {
+        let map = generate(&c, 77);
+        let ctl = [a.build(&c, &p, 5, 0), b.build(&c, &p, 5, 1)];
+        let mut m = Match::new(&c, &map, 5, ctl);
+        let mut rec = HashRecorder::default();
+        let r = m.run_with(&mut rec);
+        (rec.frame_hashes, r)
+    };
+    for (a, b) in [
+        (ControllerSpec::Brain(&g0), ControllerSpec::Brain(&g1)),
+        (ControllerSpec::Baseline, ControllerSpec::Brain(&g1)),
+        (ControllerSpec::Random, ControllerSpec::Baseline),
+    ] {
+        let (h1, r1) = run(a, b);
+        let (h2, r2) = run(a, b);
+        assert_eq!(
+            h1.len() as u32,
+            r1.end_tick + 1,
+            "one frame per tick including tick 0"
+        );
+        assert_eq!(h1, h2);
+        assert_eq!(r1, r2);
+    }
+    // Different match seed gives a different match.
+    let map = generate(&c, 77);
+    let mut m = Match::new(
+        &c,
+        &map,
+        6,
+        [
+            ControllerSpec::Brain(&g0).build(&c, &p, 6, 0),
+            ControllerSpec::Brain(&g1).build(&c, &p, 6, 1),
+        ],
+    );
+    let mut rec = HashRecorder::default();
+    m.run_with(&mut rec);
+    let (h1, _) = run(ControllerSpec::Brain(&g0), ControllerSpec::Brain(&g1));
+    assert_ne!(rec.frame_hashes, h1);
+}
+
+#[test]
+fn recording_does_not_change_the_match() {
+    let mut c = Config::default();
+    c.map.grid_size = 40;
+    let g0 = Genome::random(&c, genome_id(0, 0), 0, &mut Rng::new(1));
+    let p = Params::new(&c);
+    let map = generate(&c, 3);
+    let mk = || {
+        Match::new(
+            &c,
+            &map,
+            9,
+            [
+                ControllerSpec::Brain(&g0).build(&c, &p, 9, 0),
+                ControllerSpec::Baseline.build(&c, &p, 9, 1),
+            ],
+        )
+    };
+    let mut a = mk();
+    let ra = a.run();
+    let mut b = mk();
+    let rb = b.run_with(&mut HashRecorder::default());
+    assert_eq!(ra, rb);
+    assert_eq!(a.team_stats(0), b.team_stats(0));
+}

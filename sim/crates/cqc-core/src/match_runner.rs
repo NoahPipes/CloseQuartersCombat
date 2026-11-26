@@ -10,6 +10,7 @@ use crate::geom::Vec2;
 use crate::map::{spawn_positions_spec, Map};
 use crate::params::Params;
 use crate::physics;
+use crate::replay::{NoRecorder, Recorder};
 use crate::rng::Rng;
 use crate::soldier::Soldier;
 
@@ -62,6 +63,8 @@ pub struct Match<'a> {
     pub overrides: Vec<Option<Action>>,
     pub inputs: Vec<f32>,
     pub raw_outputs: Vec<f32>,
+    /// Recurrent memory per soldier (`p.memory` values each), fed back as inputs (SPEC 11.4).
+    pub memory: Vec<f32>,
     desired: Vec<Vec2>,
     /// Bullets in flight, in creation order (pre-allocated pool, BUL-06).
     pub bullets: Vec<Bullet>,
@@ -154,6 +157,7 @@ impl<'a> Match<'a> {
             team_extra: [TeamExtra::default(); 2],
             inputs: vec![0.0; n * p.n_inputs],
             raw_outputs: vec![0.0; n * p.n_outputs],
+            memory: vec![0.0; n * p.memory],
             actions: vec![Action::IDLE; n],
             overrides: vec![None; n],
             desired: vec![Vec2::ZERO; n],
@@ -192,7 +196,9 @@ impl<'a> Match<'a> {
         if self.result.is_some() {
             return true;
         }
-        self.events.clear();
+        if self.emit_events {
+            self.events.clear();
+        }
         for s in self.soldiers.iter_mut() {
             s.fired = false;
             s.was_hit = false;
@@ -222,9 +228,26 @@ impl<'a> Match<'a> {
         self.result.is_some()
     }
 
-    /// Run to completion.
+    /// Run to completion without recording.
     pub fn run(&mut self) -> MatchResult {
-        while !self.step() {}
+        self.run_with(&mut NoRecorder)
+    }
+
+    /// Run to completion, reporting every frame (tick 0 included) to `rec`.
+    pub fn run_with<R: Recorder>(&mut self, rec: &mut R) -> MatchResult {
+        self.emit_events = R::ENABLED;
+        if R::ENABLED && self.tick == 0 {
+            rec.frame(self);
+        }
+        loop {
+            let done = self.step();
+            if R::ENABLED {
+                rec.frame(self);
+            }
+            if done {
+                break;
+            }
+        }
         self.result.unwrap()
     }
 
@@ -246,6 +269,15 @@ impl<'a> Match<'a> {
                 *a = Action::IDLE;
             }
             s.last_action = *a;
+        }
+        let k = self.p.memory;
+        if k > 0 {
+            for i in 0..self.soldiers.len() {
+                if self.soldiers[i].alive {
+                    let src = &self.raw_outputs[i * no + 9..i * no + 9 + k];
+                    self.memory[i * k..(i + 1) * k].copy_from_slice(src);
+                }
+            }
         }
     }
 

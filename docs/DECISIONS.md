@@ -49,3 +49,13 @@ default fitness weights, red hit puffs with a "reduce gore" toggle).
 * **Human play vs ARC-04.** ARC-04 forbids the visualizer re-running a recorded match. Human play is a separate
   mode that runs a new live match through the same `cqc-core` code (compiled to WebAssembly), so the
   behaviour matches the simulator (goal G7) without the replay player ever re-simulating anything.
+* **Sector boundaries.** SPEC 9.8 says each 24° sector is "centred on the ray angle" and also that the sectors
+  "tile the full 120°". Those conflict for 30°-spaced rays, so sectors tile the field of view exactly:
+  [-60°,-36°), [-36°,-12°), [-12°,12°), [12°,36°), [36°,60°]. No blind gaps, which is the point of the mode.
+* **Baseline bot refinements** (13.7 lists the behaviour only roughly; all values are in `[baseline]`):
+  - In sector mode the bot cannot see where inside the centre sector a target is, so it steps 3° at a time
+    until the target crosses a sector edge, then turns half a sector to centre it, and only then fires.
+  - In ray mode it turns exactly by the angle of the ray that sees the enemy and fires when the centre ray does.
+  - It walks toward enemies farther than `engage_distance_m` (15 m) instead of emptying its magazines at
+    40 m targets, then stops to shoot as specified.
+  - It still never sprints and never sends commands, and uses only its own sensor inputs.
