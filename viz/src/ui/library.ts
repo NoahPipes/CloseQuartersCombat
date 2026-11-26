@@ -16,6 +16,7 @@ export interface LibraryCallbacks {
   openReplay(data: ArrayBuffer, name: string): void;
   openRunFiles?(files: Map<string, File>): void;
   openDashboard?(): void;
+  openDemoRun?(): void;
   openHumanPlay?(): void;
 }
 
@@ -37,7 +38,9 @@ export class Library {
     urlBtn.addEventListener('click', () => void this.openUrl(urlInput.value.trim()));
     const sample = h('button', { class: 'primary', 'data-testid': 'load-sample' }, 'Watch the sample replay');
     sample.addEventListener('click', () => void this.openUrl('./replays/sample.cqr'));
-    const dash = h('button', {}, 'Training dashboard');
+    const demo = h('button', { 'data-testid': 'demo-run' }, 'Replays from the demo training run');
+    demo.addEventListener('click', () => this.cb.openDemoRun?.());
+    const dash = h('button', { 'data-testid': 'dashboard' }, 'Training dashboard');
     dash.addEventListener('click', () => this.cb.openDashboard?.());
     const play = h('button', { 'data-testid': 'human-play' }, 'Play against a brain');
     play.addEventListener('click', () => this.cb.openHumanPlay?.());
@@ -65,7 +68,7 @@ export class Library {
       { class: 'library' },
       h('h1', {}, 'CloseQuartersCombat'),
       h('p', { class: 'lede' }, 'Replays of evolved AI squads fighting with Glock 19s. Pick a replay to watch.'),
-      h('div', { class: 'row' }, sample, play, dash),
+      h('div', { class: 'row' }, sample, demo, dash, play),
       drop,
       h('div', { class: 'row' }, urlInput, urlBtn),
       this.status,

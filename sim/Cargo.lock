@@ -229,6 +229,7 @@ dependencies = [
  "cqc-core",
  "crc32fast",
  "flate2",
+ "libc",
  "png",
  "rayon",
  "serde",

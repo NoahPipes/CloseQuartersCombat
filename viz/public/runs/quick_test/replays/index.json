@@ -1,0 +1,125 @@
+{
+ "run": "quick_test_curriculum",
+ "replays": [
+  {
+   "duration_s": 90.0,
+   "file": "g000000_best_vs_second.cqr",
+   "generation": 0,
+   "kind": "best_vs_second",
+   "size_bytes": 1008010,
+   "teams": [
+    "g0-0002",
+    "g0-0013"
+   ],
+   "winner": null
+  },
+  {
+   "duration_s": 90.0,
+   "file": "g000000_second_vs_best.cqr",
+   "generation": 0,
+   "kind": "second_vs_best",
+   "size_bytes": 1000945,
+   "teams": [
+    "g0-0013",
+    "g0-0002"
+   ],
+   "winner": null
+  },
+  {
+   "duration_s": 38.55,
+   "file": "g000000_best_vs_baseline.cqr",
+   "generation": 0,
+   "kind": "best_vs_baseline",
+   "size_bytes": 358749,
+   "teams": [
+    "g0-0002",
+    "baseline"
+   ],
+   "winner": 1
+  },
+  {
+   "duration_s": 90.0,
+   "file": "g000300_best_vs_second.cqr",
+   "generation": 300,
+   "kind": "best_vs_second",
+   "size_bytes": 611846,
+   "teams": [
+    "g300-0015",
+    "g298-0002"
+   ],
+   "winner": 1
+  },
+  {
+   "duration_s": 16.483333333333334,
+   "file": "g000300_second_vs_best.cqr",
+   "generation": 300,
+   "kind": "second_vs_best",
+   "size_bytes": 173778,
+   "teams": [
+    "g298-0002",
+    "g300-0015"
+   ],
+   "winner": 0
+  },
+  {
+   "duration_s": 90.0,
+   "file": "g000300_best_vs_baseline.cqr",
+   "generation": 300,
+   "kind": "best_vs_baseline",
+   "size_bytes": 580869,
+   "teams": [
+    "g300-0015",
+    "baseline"
+   ],
+   "winner": 1
+  },
+  {
+   "duration_s": 80.41666666666667,
+   "file": "g000550_best_vs_second.cqr",
+   "generation": 550,
+   "kind": "best_vs_second",
+   "size_bytes": 434452,
+   "teams": [
+    "g550-0002",
+    "g550-0013"
+   ],
+   "winner": 0
+  },
+  {
+   "duration_s": 39.166666666666664,
+   "file": "g000550_second_vs_best.cqr",
+   "generation": 550,
+   "kind": "second_vs_best",
+   "size_bytes": 274231,
+   "teams": [
+    "g550-0013",
+    "g550-0002"
+   ],
+   "winner": 1
+  },
+  {
+   "duration_s": 76.7,
+   "file": "g000550_best_vs_baseline.cqr",
+   "generation": 550,
+   "kind": "best_vs_baseline",
+   "size_bytes": 350300,
+   "teams": [
+    "g550-0002",
+    "baseline"
+   ],
+   "winner": 1
+  },
+  {
+   "file": "g000598_champion_vs_baseline.cqr",
+   "generation": 598,
+   "kind": "champion_vs_baseline",
+   "teams": [
+    "g598-0010",
+    "baseline"
+   ],
+   "winner": 0,
+   "duration_s": 53.8,
+   "size_bytes": 384039
+  }
+ ]
+}

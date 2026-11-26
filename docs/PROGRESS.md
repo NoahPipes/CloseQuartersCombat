@@ -155,3 +155,13 @@ Commands are run from `sim/` unless noted.
 | 17.5 debug rays | Done | selected soldier's rays/sectors from the recorded inputs, end markers by type |
 | 17.11 HUD | Done | top bar, team panels, kill feed, inspector with live input/output bars and command history, timeline with kill markers and alive graph, end-of-match summary with MVP |
 | 20.3 ablation | Done | `cqc-sim ablate` (see README) |
+
+## M9 Audio + dashboard
+
+| ID | Status | Evidence (`viz/`) |
+|----|--------|----------|
+| AUD-01 | Done | `src/audio/engine.ts`: category gains (gunfire, impacts, voice, ui) -> master -> compressor; stereo panning by x vs camera; distance falloff when zoomed; 12 gunshot voices with oldest-first stealing; only every Nth gunshot above 2x; muted until the user interacts; mute button and M key. Unit tests `tests/unit/audio.test.ts`, e2e `audio can be unmuted...` |
+| AUD-02 | Done | all sounds synthesized (`src/audio/synth.ts`); `public/sounds/CREDITS.md` |
+| VIZ-07 | Done | `src/ui/dashboard.ts`: best/mean/median fitness, win rate vs baseline / HoF / population, timeout fraction, accuracy, friendly fire, commands per match, sigma, match duration; click a chart to list and open that generation's replays. Loads a run folder, a `?run=URL`, or the bundled demo run. e2e `training dashboard charts the demo run...` |
+| Dashboard loads a real run | Done | `public/runs/quick_test/` is the 600-generation learning run (generations.jsonl + 10 replays) |
+| GitHub Pages (owner answer Q12) | Ready | `.github/workflows/pages.yml` (needs Settings -> Pages -> Source: GitHub Actions; runs on pushes to main) |

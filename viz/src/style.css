@@ -109,3 +109,14 @@ tr.clickable:hover { background: rgba(47, 111, 214, 0.08); }
   .side.right { width: auto; max-height: 30vh; border-left-width: 0; border-top-width: 1px; }
   .controls button { padding: 4px 8px; }
 }
+
+/* Dashboard */
+.dashboard { min-height: 100vh; }
+.dashboard .topbar { gap: 16px; }
+.charts { display: grid; grid-template-columns: repeat(auto-fill, minmax(420px, 1fr)); gap: 12px; padding: 12px; }
+.chart { background: var(--panel); border: 1px solid var(--border); border-radius: 8px; padding: 8px; }
+.chart h3 { margin: 0 0 4px; font-size: 14px; }
+.gen-replays { padding: 0 12px 24px; }
+.gen-replays button { margin: 4px 0; }
+.u-legend { font-size: 12px; }
+:root[data-theme='dark'] .uplot { color: var(--fg); }
