@@ -246,9 +246,31 @@ pub fn mirror_tile(sym: Symmetry, n: usize, x: usize, y: usize) -> (usize, usize
     }
 }
 
+/// The spawn settings needed to place soldiers.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct SpawnSpec {
+    pub per_team: usize,
+    pub depth: usize,
+    pub jitter: f32,
+}
+
+impl SpawnSpec {
+    pub fn from_config(cfg: &Config) -> Self {
+        SpawnSpec {
+            per_team: cfg.match_.soldiers_per_team,
+            depth: cfg.map.spawn_depth,
+            jitter: cfg.map.spawn_jitter_m as f32,
+        }
+    }
+}
+
 /// Nominal (un-jittered) spawn positions per team, SPEC 5.6.
 pub fn nominal_spawns(map: &Map, cfg: &Config) -> [Vec<Vec2>; 2] {
-    let count = cfg.match_.soldiers_per_team;
+    nominal_spawns_spec(map, &SpawnSpec::from_config(cfg))
+}
+
+pub fn nominal_spawns_spec(map: &Map, spec: &SpawnSpec) -> [Vec<Vec2>; 2] {
+    let count = spec.per_team;
     let t = map.tile_size;
     if let Some(st) = &map.spawn_tiles {
         let pick = |tiles: &Vec<(usize, usize)>| -> Vec<Vec2> {
@@ -261,7 +283,7 @@ pub fn nominal_spawns(map: &Map, cfg: &Config) -> [Vec<Vec2>; 2] {
         };
         return [pick(&st[0]), pick(&st[1])];
     }
-    let depth = cfg.map.spawn_depth as f32;
+    let depth = spec.depth as f32;
     let x = (1.0 + depth * 0.5) * t;
     let interior = (map.n - 2) as f32;
     let blue: Vec<Vec2> = (0..count)
@@ -274,9 +296,13 @@ pub fn nominal_spawns(map: &Map, cfg: &Config) -> [Vec<Vec2>; 2] {
 /// Spawn positions with mirrored vertical jitter drawn from the match RNG (SPEC 5.6, MAP-09).
 /// Returns positions indexed by soldier id (Blue 0..n, Red n..2n) and initial headings.
 pub fn spawn_positions(map: &Map, cfg: &Config, rng: &mut Rng) -> (Vec<Vec2>, Vec<f32>) {
-    let nominal = nominal_spawns(map, cfg);
-    let count = cfg.match_.soldiers_per_team;
-    let jitter = cfg.map.spawn_jitter_m as f32;
+    spawn_positions_spec(map, &SpawnSpec::from_config(cfg), rng)
+}
+
+pub fn spawn_positions_spec(map: &Map, spec: &SpawnSpec, rng: &mut Rng) -> (Vec<Vec2>, Vec<f32>) {
+    let nominal = nominal_spawns_spec(map, spec);
+    let count = spec.per_team;
+    let jitter = spec.jitter;
     let mut pos = Vec::with_capacity(count * 2);
     let mut head = Vec::with_capacity(count * 2);
     let mut dys = Vec::with_capacity(count);

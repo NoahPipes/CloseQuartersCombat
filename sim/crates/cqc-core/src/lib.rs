@@ -10,10 +10,16 @@
     clippy::manual_is_multiple_of
 )]
 
+pub mod action;
 pub mod config;
+pub mod controller;
 pub mod geom;
 pub mod map;
+pub mod match_runner;
+pub mod params;
+pub mod physics;
 pub mod rng;
+pub mod soldier;
 
 pub use config::Config;
 pub use rng::Rng;

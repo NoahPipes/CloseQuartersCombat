@@ -28,3 +28,16 @@ Commands are run from `sim/` unless noted.
 | MAP-08 | Done | `Map::from_text` (`#`, `.`, `B`, `R`), `mapgen --map-file` |
 | MAP-09 | Done | `spawn_positions` mirrored jitter; `default_spawns_are_symmetric_and_face_each_other` |
 | SEN-03 (DDA part) | Done | exact Amanatides–Woo traversal, hand-computed axis/diagonal/grazing tests |
+
+## M2 Movement
+
+| ID | Status | Evidence |
+|----|--------|----------|
+| SOL-02 | Done | circle vs wall tile and circle vs circle resolution, dead soldiers excluded; `physics.rs` tests `circles_separate`, `pushes_out_of_tile_when_inside` |
+| SOL-03 | Done | forward/backpedal/strafe/sprint speeds, diagonal normalization, 360°/s and 180°/s sprint turn rates; `speeds_follow_table`, `diagonal_is_normalized`, `turn_rates`, `slides_along_wall` |
+| SOL-04 | Done | `tests/physics_props.rs`: proptest, 24 random seeds x 10,000 ticks (30x30 and 100x100), plus a crowded corridor; never inside a wall or outside the arena, overlap < 0.05 m |
+| SOL-06 | Done | all movement parameters in `[soldier]`/`[physics]`, optional wounded slowdown (`wounded_slowdown_optional`) |
+| ACT-01/02 | Done | `Action::from_outputs` dead zones and thresholds from `[actions]`/`[comms]`; `action.rs` tests |
+| ACT-04 | Done | single `Action` struct used by every controller and the external/human override |
+| ACT-05 | Done | `match.brain_interval_ticks`; discrete actions only on decision ticks (`apply_overrides`) |
+| SIM-06 | Partial | Dummy, Random and External controllers (brain and baseline in M4) |
