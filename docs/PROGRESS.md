@@ -190,3 +190,11 @@ Commands are run from `sim/` unless noted.
 | ARC-04 | Kept | the replay player still never re-simulates; human play is a separate live mode |
 | Build | Done | `scripts/build_wasm.sh` (also run by the Pages workflow); `viz/public/play/` holds the wasm, config and champion genome |
 | VIZ-10 (COULD) | Done | record button exports a WebM clip of the arena with MediaRecorder (`ui/player.ts`) |
+
+## M10 Experiments
+
+| Item | Status | Evidence |
+|----|--------|----------|
+| Sector mode, memory units, optional inputs | Done (M4) | SEN-05, SEN-06, NN-05 |
+| Fitness tuning | Done | all weights in `[fitness]`, including the optional no-target shot penalty |
+| Comparison report | Done | `docs/EXPERIMENTS.md` (5 variants x 300 generations); `scripts/run_experiments.sh`, `scripts/summarize_experiments.py` |
