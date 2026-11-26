@@ -31,6 +31,8 @@ pub struct Soldier {
     pub pos: Vec2,
     /// Radians in [-π, π).
     pub heading: f32,
+    /// Unit vector along `heading`, refreshed by the turn step (cached to avoid repeated sin/cos).
+    pub fwd: Vec2,
     pub vel: Vec2,
     pub hp: f32,
     pub alive: bool,
@@ -69,6 +71,7 @@ impl Soldier {
             team,
             pos,
             heading,
+            fwd: Vec2::from_angle(heading),
             vel: Vec2::ZERO,
             hp,
             alive: true,
@@ -98,8 +101,9 @@ impl Soldier {
         self.reload_timer > 0.0
     }
 
+    /// Unit heading vector (valid after the turn step of the current tick).
     #[inline]
     pub fn forward(&self) -> Vec2 {
-        Vec2::from_angle(self.heading)
+        self.fwd
     }
 }

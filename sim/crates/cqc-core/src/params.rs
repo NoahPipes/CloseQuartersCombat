@@ -71,6 +71,10 @@ pub struct Params {
     pub ray_cos: Vec<f32>,
     pub ray_sin: Vec<f32>,
     pub sector_half_width: f32,
+    /// Unit directions (cos, sin) of the sector boundaries, from -fov/2 to +fov/2 (rays + 1 entries).
+    pub sector_bounds: Vec<(f32, f32)>,
+    /// Field of view wider than 180°: sectors are classified with atan2 instead.
+    pub sector_wide_fov: bool,
     pub sensor_range: f32,
     pub team_health_mode: TeamHealthMode,
     pub extra_reloading: bool,
@@ -186,6 +190,13 @@ impl Params {
             ray_cos,
             ray_sin,
             sector_half_width: fov / rays as f32 / 2.0,
+            sector_bounds: (0..=rays)
+                .map(|k| {
+                    let a = -fov / 2.0 + fov * k as f32 / rays as f32;
+                    (crate::math::cos(a), crate::math::sin(a))
+                })
+                .collect(),
+            sector_wide_fov: se.fov_deg > 180.0,
             sensor_range: se.max_range_m as f32,
             team_health_mode: se.team_health_mode,
             extra_reloading: ex.reloading,

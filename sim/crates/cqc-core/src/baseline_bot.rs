@@ -21,6 +21,8 @@ struct BotState {
     /// Sector mode: target known to be near the heading (after an edge correction).
     centred: bool,
     sweep: f32,
+    /// Shots fired at the current target without it disappearing.
+    shots_at_target: u32,
 }
 
 /// f32 copy of [`BaselineConfig`].
@@ -35,6 +37,7 @@ struct BotCfg {
     search_memory_s: f32,
     fine_step: f32,
     engage_distance_m: f32,
+    advance_after_shots: u32,
 }
 
 #[derive(Debug, Clone)]
@@ -67,6 +70,7 @@ impl BaselineBot {
                 search_memory_s: cfg.search_memory_s as f32,
                 fine_step: (cfg.fine_step_deg as f32).to_radians(),
                 engage_distance_m: cfg.engage_distance_m as f32,
+                advance_after_shots: cfg.advance_after_shots,
             },
             rng: Rng::new(seed),
             state: vec![
@@ -166,6 +170,14 @@ impl BaselineBot {
             if mag == 0 {
                 a.shoot = false;
             }
+            // Many shots without the target going away (perhaps blocked by cover the centre line
+            // misses): keep firing while closing in.
+            if a.shoot {
+                st.shots_at_target += 1;
+                if st.shots_at_target > self.cfg.advance_after_shots {
+                    a.forward = self.cfg.walk_forward;
+                }
+            }
             // Too far for an accurate pistol shot: close the distance instead of wasting ammo.
             let dist = (1.0 - enemy[k]) * p.sensor_range;
             if dist > self.cfg.engage_distance_m {
@@ -175,6 +187,7 @@ impl BaselineBot {
                 }
             }
         } else if st.search_timer > 0.0 {
+            st.shots_at_target = 0;
             st.search_timer -= decision_dt;
             st.centred = false;
             a.turn = st.search_dir * 0.5;

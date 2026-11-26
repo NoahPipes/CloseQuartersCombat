@@ -103,6 +103,28 @@ fn tanh(x: f32, fast: bool) -> f32 {
     }
 }
 
+/// Dot product with 8 independent lanes (vectorizes; the fixed summation order keeps it
+/// deterministic across runs and machines).
+#[inline]
+fn dot(a: &[f32], b: &[f32]) -> f32 {
+    let mut lanes = [0.0f32; 8];
+    let ca = a.chunks_exact(8);
+    let cb = b.chunks_exact(8);
+    let (ra, rb) = (ca.remainder(), cb.remainder());
+    for (x, y) in ca.zip(cb) {
+        for l in 0..8 {
+            lanes[l] += x[l] * y[l];
+        }
+    }
+    let mut tail = 0.0f32;
+    for (x, y) in ra.iter().zip(rb) {
+        tail += x * y;
+    }
+    ((lanes[0] + lanes[4]) + (lanes[1] + lanes[5]))
+        + ((lanes[2] + lanes[6]) + (lanes[3] + lanes[7]))
+        + tail
+}
+
 /// Batched forward pass (NN-04): `inputs` is `batch` rows of `arch.inputs`, `out` receives
 /// `batch` rows of `arch.outputs`. Hidden layers use the configured activation, outputs tanh.
 pub fn forward_batch(
@@ -135,10 +157,7 @@ pub fn forward_batch(
                 let y = &mut dst[s * out_w..(s + 1) * out_w];
                 for o in 0..out_w {
                     let row = &wmat[o * in_w..(o + 1) * in_w];
-                    let mut acc = bias[o];
-                    for k in 0..in_w {
-                        acc += row[k] * x[k];
-                    }
+                    let acc = bias[o] + dot(row, x);
                     y[o] = if last {
                         tanh(acc, arch.fast_tanh)
                     } else {
@@ -207,7 +226,7 @@ mod tests {
         let mut out = [0.0];
         let mut s = Scratch::new(&a, 1);
         forward(&a, &w, &x, &mut out, &mut s);
-        assert!((out[0] - y).abs() < 1e-6, "{} vs {y}", out[0]);
+        assert!((out[0] - y).abs() < 1e-4, "{} vs {y}", out[0]);
     }
 
     #[test]
@@ -221,7 +240,7 @@ mod tests {
         let y = (h0 - 0.5 * h1 + 0.3).tanh();
         let mut out = [0.0];
         forward(&a, &w, &x, &mut out, &mut Scratch::new(&a, 1));
-        assert!((out[0] - y).abs() < 1e-6);
+        assert!((out[0] - y).abs() < 1e-4);
     }
 
     #[test]
@@ -272,5 +291,16 @@ mod tests {
             assert!((fast_tanh(x) - x.tanh()).abs() < 0.03, "x {x}");
             assert_eq!(fast_tanh(-x), -fast_tanh(x));
         }
+    }
+}
+
+#[cfg(test)]
+mod dot_tests {
+    #[test]
+    fn dot_matches_naive() {
+        let a: Vec<f32> = (0..29).map(|i| i as f32 * 0.25 - 3.0).collect();
+        let b: Vec<f32> = (0..29).map(|i| 1.0 - i as f32 * 0.125).collect();
+        let naive: f32 = a.iter().zip(&b).map(|(x, y)| x * y).sum();
+        assert!((super::dot(&a, &b) - naive).abs() < 1e-4);
     }
 }

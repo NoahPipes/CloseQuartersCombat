@@ -1,17 +1,16 @@
 {
-  "debug_record_count": 4905,
+  "debug_record_count": 4586,
   "event_counts": {
-    "BulletHitSoldier": 25,
-    "BulletHitWall": 98,
-    "Command": 101,
-    "DryFire": 2,
+    "BulletHitSoldier": 23,
+    "BulletHitWall": 57,
+    "Command": 91,
     "Kill": 10,
     "MatchEnd": 1,
-    "ReloadEnd": 25,
-    "ReloadStart": 31,
-    "ShotFired": 123
+    "ReloadEnd": 18,
+    "ReloadStart": 23,
+    "ShotFired": 80
   },
-  "frame_count": 1343,
+  "frame_count": 1280,
   "frames": [
     {
       "frame": {
@@ -5129,7 +5128,7 @@
           },
           {
             "flags": 3,
-            "heading": 1.220569372177124,
+            "heading": 1.2204734086990356,
             "hp": 100,
             "mag": 15,
             "reload_progress": 0,
@@ -6195,7 +6194,7 @@
           },
           {
             "flags": 3,
-            "heading": -3.130183696746826,
+            "heading": -3.1300878524780273,
             "hp": 100,
             "mag": 15,
             "reload_progress": 0,
@@ -6245,7 +6244,7 @@
           },
           {
             "flags": 3,
-            "heading": 1.228718638420105,
+            "heading": 1.2286227941513062,
             "hp": 100,
             "mag": 15,
             "reload_progress": 0,
@@ -6273,235 +6272,20 @@
         "debug": [],
         "events": [
           {
-            "soldier": 12,
-            "type": "DryFire"
-          }
-        ],
-        "soldiers": [
-          {
-            "flags": 0,
-            "heading": -1.333988070487976,
-            "hp": 0,
-            "mag": 12,
-            "reload_progress": 0,
-            "reserve": 45,
-            "x": 2.1640000343322754,
-            "y": 2.055999994277954
-          },
-          {
-            "flags": 11,
-            "heading": 0.5930753350257874,
-            "hp": 13,
-            "mag": 14,
-            "reload_progress": 50,
-            "reserve": 35,
-            "x": 2.328000068664551,
-            "y": 4.822000026702881
-          },
-          {
-            "flags": 0,
-            "heading": -2.3072988986968994,
-            "hp": 0,
-            "mag": 14,
-            "reload_progress": 0,
-            "reserve": 45,
-            "x": 2.392000198364258,
-            "y": 7.8520002365112305
-          },
-          {
-            "flags": 0,
-            "heading": 0.554917573928833,
-            "hp": 0,
-            "mag": 14,
-            "reload_progress": 0,
-            "reserve": 32,
-            "x": 2.0810000896453857,
-            "y": 10.580000877380371
-          },
-          {
-            "flags": 0,
-            "heading": 0.007286408916115761,
-            "hp": 0,
-            "mag": 13,
-            "reload_progress": 0,
-            "reserve": 44,
-            "x": 2.302000045776367,
-            "y": 13.7160005569458
-          },
-          {
-            "flags": 0,
-            "heading": 0.5265389084815979,
-            "hp": 0,
-            "mag": 14,
-            "reload_progress": 0,
-            "reserve": 43,
-            "x": 2.369000196456909,
-            "y": 16.534000396728516
-          },
-          {
-            "flags": 3,
-            "heading": -0.2869502902030945,
-            "hp": 51,
-            "mag": 15,
-            "reload_progress": 0,
-            "reserve": 37,
-            "x": 2.0789999961853027,
-            "y": 19.238000869750977
-          },
-          {
-            "flags": 0,
-            "heading": -0.2706517279148102,
-            "hp": 0,
-            "mag": 14,
-            "reload_progress": 0,
-            "reserve": 41,
-            "x": 2.253000020980835,
-            "y": 21.959001541137695
-          },
-          {
-            "flags": 0,
-            "heading": -1.4788533449172974,
-            "hp": 0,
-            "mag": 12,
-            "reload_progress": 0,
-            "reserve": 39,
-            "x": 2.312000036239624,
-            "y": 25.692001342773438
-          },
-          {
-            "flags": 3,
-            "heading": 0.6025668382644653,
-            "hp": 15,
-            "mag": 15,
-            "reload_progress": 0,
-            "reserve": 40,
-            "x": 2.7100000381469727,
-            "y": 28.503002166748047
-          },
-          {
-            "flags": 3,
-            "heading": -1.7998387813568115,
-            "hp": 100,
-            "mag": 15,
-            "reload_progress": 0,
-            "reserve": 45,
-            "x": 24.990001678466797,
-            "y": 12.337000846862793
-          },
-          {
-            "flags": 1,
-            "heading": -2.477762460708618,
-            "hp": 100,
-            "mag": 7,
-            "reload_progress": 0,
-            "reserve": 45,
-            "x": 14.277000427246094,
-            "y": 14.17300033569336
-          },
-          {
-            "flags": 1,
-            "heading": 3.106215238571167,
-            "hp": 100,
-            "mag": 0,
-            "reload_progress": 0,
-            "reserve": 45,
-            "x": 15.546000480651855,
-            "y": 28.009000778198242
-          },
-          {
-            "flags": 3,
-            "heading": -0.46067360043525696,
-            "hp": 100,
-            "mag": 15,
-            "reload_progress": 0,
-            "reserve": 45,
-            "x": 24.70600128173828,
-            "y": 9.338000297546387
-          },
-          {
-            "flags": 3,
-            "heading": 2.434523344039917,
-            "hp": 100,
-            "mag": 15,
-            "reload_progress": 0,
-            "reserve": 45,
-            "x": 26.952001571655273,
-            "y": 25.31800079345703
-          },
-          {
-            "flags": 3,
-            "heading": -0.2766917943954468,
-            "hp": 100,
-            "mag": 15,
-            "reload_progress": 0,
-            "reserve": 45,
-            "x": 16.66900062561035,
-            "y": 10.250000953674316
-          },
-          {
-            "flags": 3,
-            "heading": -3.0693037509918213,
-            "hp": 100,
-            "mag": 15,
-            "reload_progress": 0,
-            "reserve": 45,
-            "x": 9.020000457763672,
-            "y": 3.6490001678466797
-          },
-          {
-            "flags": 3,
-            "heading": 0.9296882152557373,
-            "hp": 100,
-            "mag": 15,
-            "reload_progress": 0,
-            "reserve": 45,
-            "x": 20.684001922607422,
-            "y": 10.254000663757324
-          },
-          {
-            "flags": 3,
-            "heading": 1.5228594541549683,
-            "hp": 100,
-            "mag": 15,
-            "reload_progress": 0,
-            "reserve": 45,
-            "x": 27.31300163269043,
-            "y": 23.304000854492188
-          },
-          {
-            "flags": 3,
-            "heading": 0.16394419968128204,
-            "hp": 100,
-            "mag": 15,
-            "reload_progress": 0,
-            "reserve": 45,
-            "x": 19.014001846313477,
-            "y": 12.472000122070312
-          }
-        ],
-        "tick": 802
-      },
-      "index": 802
-    },
-    {
-      "frame": {
-        "debug": [],
-        "events": [
-          {
-            "bullet": 122,
+            "bullet": 79,
             "critical": false,
-            "damage": 67,
-            "quality": 0.34117648005485535,
-            "target": 9,
+            "damage": 84,
+            "quality": 0.11372549086809158,
+            "target": 6,
             "type": "BulletHitSoldier",
-            "x": 3.189000129699707,
-            "y": 28.452001571655273
+            "x": 2.4040000438690186,
+            "y": 19.362001419067383
           },
           {
             "friendly": false,
-            "killer": 14,
+            "killer": 16,
             "type": "Kill",
-            "victim": 9
+            "victim": 6
           },
           {
             "reason": 0,
@@ -6522,13 +6306,13 @@
           },
           {
             "flags": 0,
-            "heading": 2.465778350830078,
+            "heading": -1.7752951383590698,
             "hp": 0,
             "mag": 14,
             "reload_progress": 0,
             "reserve": 35,
-            "x": 2.620000123977661,
-            "y": 4.9770002365112305
+            "x": 2.186000108718872,
+            "y": 5.105000019073486
           },
           {
             "flags": 0,
@@ -6542,27 +6326,27 @@
           },
           {
             "flags": 0,
-            "heading": 0.554917573928833,
+            "heading": 1.1135741472244263,
             "hp": 0,
-            "mag": 14,
+            "mag": 3,
             "reload_progress": 0,
-            "reserve": 32,
-            "x": 2.0810000896453857,
-            "y": 10.580000877380371
+            "reserve": 45,
+            "x": 2.4730000495910645,
+            "y": 10.459000587463379
           },
           {
             "flags": 0,
-            "heading": 0.007286408916115761,
+            "heading": 0.014860439114272594,
             "hp": 0,
             "mag": 13,
             "reload_progress": 0,
             "reserve": 44,
-            "x": 2.302000045776367,
-            "y": 13.7160005569458
+            "x": 2.2980000972747803,
+            "y": 13.707000732421875
           },
           {
             "flags": 0,
-            "heading": 0.5265389084815979,
+            "heading": 0.5266347527503967,
             "hp": 0,
             "mag": 14,
             "reload_progress": 0,
@@ -6571,18 +6355,18 @@
             "y": 16.534000396728516
           },
           {
-            "flags": 0,
-            "heading": 0.9948824048042297,
+            "flags": 32,
+            "heading": 2.837193250656128,
             "hp": 0,
             "mag": 14,
             "reload_progress": 0,
             "reserve": 35,
-            "x": 2.2790000438690186,
-            "y": 19.09400177001953
+            "x": 2.373000144958496,
+            "y": 19.610000610351562
           },
           {
             "flags": 0,
-            "heading": -0.2706517279148102,
+            "heading": -0.26930949091911316,
             "hp": 0,
             "mag": 14,
             "reload_progress": 0,
@@ -6592,128 +6376,128 @@
           },
           {
             "flags": 0,
-            "heading": -1.4788533449172974,
+            "heading": -0.8225013017654419,
             "hp": 0,
-            "mag": 12,
+            "mag": 14,
             "reload_progress": 0,
-            "reserve": 39,
-            "x": 2.312000036239624,
-            "y": 25.692001342773438
+            "reserve": 36,
+            "x": 2.2920000553131104,
+            "y": 25.726001739501953
           },
           {
-            "flags": 32,
-            "heading": 1.5761653184890747,
+            "flags": 0,
+            "heading": -2.2189033031463623,
             "hp": 0,
             "mag": 15,
             "reload_progress": 0,
-            "reserve": 37,
-            "x": 2.939000129699707,
-            "y": 28.437002182006836
+            "reserve": 41,
+            "x": 2.823000192642212,
+            "y": 28.750001907348633
           },
           {
             "flags": 3,
-            "heading": 2.592235803604126,
+            "heading": 2.193305015563965,
             "hp": 100,
             "mag": 15,
             "reload_progress": 0,
             "reserve": 45,
-            "x": 27.46700096130371,
-            "y": 11.944000244140625
+            "x": 17.17500114440918,
+            "y": 10.25100040435791
           },
           {
             "flags": 3,
-            "heading": 0.2852245569229126,
+            "heading": -1.809522032737732,
             "hp": 100,
-            "mag": 15,
-            "reload_progress": 0,
-            "reserve": 33,
-            "x": 21.21500015258789,
-            "y": 22.571001052856445
-          },
-          {
-            "flags": 1,
-            "heading": 3.106215238571167,
-            "hp": 100,
-            "mag": 7,
-            "reload_progress": 0,
-            "reserve": 15,
-            "x": 15.546000480651855,
-            "y": 28.009000778198242
-          },
-          {
-            "flags": 3,
-            "heading": -2.9005658626556396,
-            "hp": 100,
-            "mag": 15,
+            "mag": 9,
             "reload_progress": 0,
             "reserve": 45,
-            "x": 23.86800193786621,
-            "y": 17.70800018310547
-          },
-          {
-            "flags": 1,
-            "heading": 2.8747758865356445,
-            "hp": 100,
-            "mag": 12,
-            "reload_progress": 0,
-            "reserve": 45,
-            "x": 14.325000762939453,
-            "y": 25.325000762939453
+            "x": 5.719000339508057,
+            "y": 6.237000465393066
           },
           {
             "flags": 3,
-            "heading": 1.7358909845352173,
+            "heading": -0.284074068069458,
+            "hp": 100,
+            "mag": 11,
+            "reload_progress": 0,
+            "reserve": 45,
+            "x": 22.83700180053711,
+            "y": 28.683000564575195
+          },
+          {
+            "flags": 3,
+            "heading": -3.029132604598999,
             "hp": 100,
             "mag": 15,
             "reload_progress": 0,
             "reserve": 45,
-            "x": 28.102001190185547,
-            "y": 13.450000762939453
+            "x": 23.439001083374023,
+            "y": 1.5490000247955322
           },
           {
             "flags": 3,
-            "heading": 1.5939018726348877,
-            "hp": 100,
-            "mag": 13,
-            "reload_progress": 0,
-            "reserve": 45,
-            "x": 2.5450000762939453,
-            "y": 8.28700065612793
-          },
-          {
-            "flags": 3,
-            "heading": -1.3077186346054077,
+            "heading": -1.668971061706543,
             "hp": 100,
             "mag": 15,
             "reload_progress": 0,
             "reserve": 45,
-            "x": 28.239002227783203,
-            "y": 8.832000732421875
+            "x": 28.623001098632812,
+            "y": 16.017000198364258
           },
           {
             "flags": 3,
-            "heading": -1.7549699544906616,
+            "heading": 0.22731678187847137,
             "hp": 100,
             "mag": 15,
             "reload_progress": 0,
             "reserve": 45,
-            "x": 24.465002059936523,
-            "y": 25.19900131225586
+            "x": 20.474000930786133,
+            "y": 2.072000026702881
           },
           {
             "flags": 3,
-            "heading": 1.9678096771240234,
+            "heading": 1.6007089614868164,
+            "hp": 100,
+            "mag": 8,
+            "reload_progress": 0,
+            "reserve": 45,
+            "x": 2.7100000381469727,
+            "y": 6.423000335693359
+          },
+          {
+            "flags": 3,
+            "heading": -1.3104989528656006,
             "hp": 100,
             "mag": 15,
             "reload_progress": 0,
             "reserve": 45,
-            "x": 27.84400177001953,
-            "y": 22.533000946044922
+            "x": 28.156002044677734,
+            "y": 15.16200065612793
+          },
+          {
+            "flags": 3,
+            "heading": -1.0548994541168213,
+            "hp": 100,
+            "mag": 15,
+            "reload_progress": 0,
+            "reserve": 45,
+            "x": 27.363000869750977,
+            "y": 25.49100112915039
+          },
+          {
+            "flags": 3,
+            "heading": 1.153170108795166,
+            "hp": 100,
+            "mag": 15,
+            "reload_progress": 0,
+            "reserve": 45,
+            "x": 25.43000030517578,
+            "y": 22.033000946044922
           }
         ],
-        "tick": 1342
+        "tick": 1279
       },
-      "index": 1342
+      "index": 1279
     }
   ],
   "header": {
@@ -6817,8 +6601,8 @@
     "max_ticks": 1500,
     "position_unit_m": 0.0010000000474974513,
     "result": {
-      "duration_s": 22.366668701171875,
-      "end_tick": 1342,
+      "duration_s": 21.316667556762695,
+      "end_tick": 1279,
       "reason": "elimination",
       "winner": 1
     },
@@ -6858,7 +6642,7 @@
         "commands_sent": [
           0,
           0,
-          14
+          13
         ],
         "damage_dealt": 0.0,
         "damage_taken": 100.0,
@@ -6867,7 +6651,7 @@
         "id": 1,
         "kills": 0,
         "shots": 11,
-        "ticks_alive": 847
+        "ticks_alive": 791
       },
       {
         "commands_sent": [
@@ -6888,7 +6672,7 @@
         "commands_sent": [
           0,
           0,
-          11
+          8
         ],
         "damage_dealt": 0.0,
         "damage_taken": 100.0,
@@ -6896,8 +6680,8 @@
         "hits": 0,
         "id": 3,
         "kills": 0,
-        "shots": 14,
-        "ticks_alive": 721
+        "shots": 12,
+        "ticks_alive": 533
       },
       {
         "commands_sent": [
@@ -6933,7 +6717,7 @@
         "commands_sent": [
           0,
           0,
-          19
+          20
         ],
         "damage_dealt": 0.0,
         "damage_taken": 100.0,
@@ -6942,7 +6726,7 @@
         "id": 6,
         "kills": 0,
         "shots": 11,
-        "ticks_alive": 1179
+        "ticks_alive": 1279
       },
       {
         "commands_sent": [
@@ -6963,7 +6747,7 @@
         "commands_sent": [
           0,
           0,
-          11
+          14
         ],
         "damage_dealt": 0.0,
         "damage_taken": 100.0,
@@ -6971,14 +6755,14 @@
         "hits": 0,
         "id": 8,
         "kills": 0,
-        "shots": 9,
-        "ticks_alive": 653
+        "shots": 10,
+        "ticks_alive": 847
       },
       {
         "commands_sent": [
           0,
           0,
-          21
+          11
         ],
         "damage_dealt": 0.0,
         "damage_taken": 100.0,
@@ -6986,8 +6770,8 @@
         "hits": 0,
         "id": 9,
         "kills": 0,
-        "shots": 8,
-        "ticks_alive": 1342
+        "shots": 4,
+        "ticks_alive": 658
       },
       {
         "commands_sent": [
@@ -7002,7 +6786,7 @@
         "id": 10,
         "kills": 0,
         "shots": 0,
-        "ticks_alive": 1342
+        "ticks_alive": 1279
       },
       {
         "commands_sent": [
@@ -7013,11 +6797,11 @@
         "damage_dealt": 100.0,
         "damage_taken": 0.0,
         "friendly_kills": 0,
-        "hits": 3,
+        "hits": 2,
         "id": 11,
         "kills": 1,
-        "shots": 12,
-        "ticks_alive": 1342
+        "shots": 6,
+        "ticks_alive": 1279
       },
       {
         "commands_sent": [
@@ -7025,14 +6809,14 @@
           0,
           0
         ],
-        "damage_dealt": 0.0,
+        "damage_dealt": 3.0,
         "damage_taken": 0.0,
         "friendly_kills": 0,
-        "hits": 0,
+        "hits": 1,
         "id": 12,
-        "kills": 0,
-        "shots": 38,
-        "ticks_alive": 1342
+        "kills": 1,
+        "shots": 4,
+        "ticks_alive": 1279
       },
       {
         "commands_sent": [
@@ -7047,7 +6831,7 @@
         "id": 13,
         "kills": 0,
         "shots": 0,
-        "ticks_alive": 1342
+        "ticks_alive": 1279
       },
       {
         "commands_sent": [
@@ -7055,14 +6839,14 @@
           0,
           0
         ],
-        "damage_dealt": 15.0,
+        "damage_dealt": 0.0,
         "damage_taken": 0.0,
         "friendly_kills": 0,
-        "hits": 1,
+        "hits": 0,
         "id": 14,
-        "kills": 1,
-        "shots": 3,
-        "ticks_alive": 1342
+        "kills": 0,
+        "shots": 0,
+        "ticks_alive": 1279
       },
       {
         "commands_sent": [
@@ -7077,7 +6861,7 @@
         "id": 15,
         "kills": 0,
         "shots": 0,
-        "ticks_alive": 1342
+        "ticks_alive": 1279
       },
       {
         "commands_sent": [
@@ -7088,11 +6872,11 @@
         "damage_dealt": 51.0,
         "damage_taken": 0.0,
         "friendly_kills": 0,
-        "hits": 2,
+        "hits": 1,
         "id": 16,
         "kills": 1,
-        "shots": 2,
-        "ticks_alive": 1342
+        "shots": 7,
+        "ticks_alive": 1279
       },
       {
         "commands_sent": [
@@ -7107,7 +6891,7 @@
         "id": 17,
         "kills": 0,
         "shots": 0,
-        "ticks_alive": 1342
+        "ticks_alive": 1279
       },
       {
         "commands_sent": [
@@ -7122,7 +6906,7 @@
         "id": 18,
         "kills": 0,
         "shots": 0,
-        "ticks_alive": 1342
+        "ticks_alive": 1279
       },
       {
         "commands_sent": [
@@ -7137,54 +6921,54 @@
         "id": 19,
         "kills": 0,
         "shots": 0,
-        "ticks_alive": 1342
+        "ticks_alive": 1279
       }
     ],
     "soldiers_per_team": 10,
     "stats": {
       "0": {
         "accuracy": 0.0,
-        "avg_nearest_teammate_m": 4.737715244293213,
+        "avg_nearest_teammate_m": 4.105827808380127,
         "commands": [
           0,
           0,
-          101
+          91
         ],
         "damage_dealt": 0.0,
         "damage_taken": 1000.0,
         "deaths": 10,
-        "duration_s": 22.366668701171875,
+        "duration_s": 21.316667556762695,
         "first_kill_s": null,
-        "friendly_damage": 834.0,
+        "friendly_damage": 846.0,
         "friendly_kills": 7,
         "hits": 0,
         "kills": 0,
-        "reloads": 28,
+        "reloads": 23,
         "remaining_hp": 0.0,
-        "shots": 68,
-        "shots_no_target": 65,
+        "shots": 63,
+        "shots_no_target": 62,
         "survivors": 0
       },
       "1": {
-        "accuracy": 0.1090909093618393,
-        "avg_nearest_teammate_m": 4.378643989562988,
+        "accuracy": 0.23529411852359772,
+        "avg_nearest_teammate_m": 4.254565715789795,
         "commands": [
           0,
           0,
           0
         ],
-        "damage_dealt": 166.0,
+        "damage_dealt": 154.0,
         "damage_taken": 0.0,
         "deaths": 0,
-        "duration_s": 22.366668701171875,
-        "first_kill_s": 14.116667747497559,
+        "duration_s": 21.316667556762695,
+        "first_kill_s": 13.183334350585938,
         "friendly_damage": 0.0,
         "friendly_kills": 0,
-        "hits": 6,
+        "hits": 4,
         "kills": 3,
-        "reloads": 3,
+        "reloads": 0,
         "remaining_hp": 1000.0,
-        "shots": 55,
+        "shots": 17,
         "shots_no_target": 0,
         "survivors": 10
       }
@@ -7254,33 +7038,33 @@
     },
     {
       "friendly": true,
-      "killer": 6,
-      "tick": 653,
-      "victim": 8
+      "killer": 1,
+      "tick": 533,
+      "victim": 3
     },
     {
       "friendly": true,
-      "killer": 1,
-      "tick": 721,
-      "victim": 3
+      "killer": 6,
+      "tick": 658,
+      "victim": 9
     },
     {
       "friendly": false,
       "killer": 11,
-      "tick": 847,
+      "tick": 791,
       "victim": 1
     },
     {
       "friendly": false,
-      "killer": 16,
-      "tick": 1179,
-      "victim": 6
+      "killer": 12,
+      "tick": 847,
+      "victim": 8
     },
     {
       "friendly": false,
-      "killer": 14,
-      "tick": 1342,
-      "victim": 9
+      "killer": 16,
+      "tick": 1279,
+      "victim": 6
     }
   ]
 }

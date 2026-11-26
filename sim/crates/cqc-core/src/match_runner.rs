@@ -78,6 +78,19 @@ pub struct Match<'a> {
     /// Which soldiers were alive when the last brain tick sensed (debug channel rows).
     pub sensed_alive: Vec<bool>,
     pub result: Option<MatchResult>,
+    /// Per-phase timing, collected when set to `Some` (requires the `timing` feature).
+    pub timing: Option<PhaseTimes>,
+}
+
+/// Accumulated wall time per tick phase (only with the `timing` feature).
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+pub struct PhaseTimes {
+    pub sense_ns: u64,
+    pub think_ns: u64,
+    pub move_ns: u64,
+    pub fire_ns: u64,
+    pub bullets_ns: u64,
+    pub other_ns: u64,
 }
 
 /// Team statistics not derivable from per-soldier stats.
@@ -161,6 +174,7 @@ impl<'a> Match<'a> {
             team_extra: [TeamExtra::default(); 2],
             last_step_was_brain: false,
             sensed_alive: vec![false; n],
+            timing: None,
             inputs: vec![0.0; n * p.n_inputs],
             raw_outputs: vec![0.0; n * p.n_outputs],
             memory: vec![0.0; n * p.memory],
@@ -213,20 +227,42 @@ impl<'a> Match<'a> {
         }
         let brain_tick = self.is_brain_tick();
         self.last_step_was_brain = brain_tick;
+        #[cfg(feature = "timing")]
+        let mut clock = self.timing.map(|_| std::time::Instant::now());
+        #[cfg(feature = "timing")]
+        macro_rules! lap {
+            ($field:ident) => {
+                if let (Some(c), Some(t)) = (clock.as_mut(), self.timing.as_mut()) {
+                    let now = std::time::Instant::now();
+                    t.$field += (now - *c).as_nanos() as u64;
+                    *c = now;
+                }
+            };
+        }
+        #[cfg(not(feature = "timing"))]
+        macro_rules! lap {
+            ($field:ident) => {};
+        }
         if brain_tick {
             for (a, s) in self.sensed_alive.iter_mut().zip(&self.soldiers) {
                 *a = s.alive;
             }
             self.sense();
             self.sample_spacing();
+            lap!(sense_ns);
             self.think();
+            lap!(think_ns);
         }
         self.apply_overrides(brain_tick);
         self.timers();
+        lap!(other_ns);
         self.turn();
         self.movement();
+        lap!(move_ns);
         self.fire();
+        lap!(fire_ns);
         self.advance_bullets();
+        lap!(bullets_ns);
         for s in self.soldiers.iter_mut() {
             if s.alive {
                 s.stats.ticks_alive += 1;
@@ -235,6 +271,7 @@ impl<'a> Match<'a> {
         self.tick += 1;
         self.deaths();
         self.end_check();
+        lap!(other_ns);
         self.result.is_some()
     }
 

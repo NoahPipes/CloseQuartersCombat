@@ -14,3 +14,7 @@ libm = "0.2"
 
 [dev-dependencies]
 proptest = "1"
+
+[features]
+# Per-phase timing for `cqc-sim bench` (PERF-04). Uses std::time::Instant, so it stays off for WebAssembly.
+timing = []

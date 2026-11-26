@@ -43,7 +43,12 @@ pub fn apply_turn(s: &mut Soldier, a: &Action, p: &Params) {
         p.turn_rate
     };
     s.heading = wrap_angle(s.heading + a.turn.clamp(-1.0, 1.0) * rate * p.dt);
+    s.fwd = Vec2::from_angle(s.heading);
 }
+
+/// Overlaps smaller than this (metres) are ignored, so float rounding after a push does not
+/// trigger endless re-resolution.
+pub const COLLISION_EPS: f32 = 1e-4;
 
 /// Push a circle out of every overlapping wall tile. Returns true if it moved.
 pub fn resolve_walls(pos: &mut Vec2, r: f32, map: &Map) -> bool {
@@ -67,7 +72,8 @@ pub fn resolve_walls(pos: &mut Vec2, r: f32, map: &Map) -> bool {
                 let cy = pos.y.clamp(by0, by1);
                 let d = Vec2::new(pos.x - cx, pos.y - cy);
                 let d2 = d.length_sq();
-                if d2 >= r * r {
+                let rr = r - COLLISION_EPS;
+                if d2 >= rr * rr {
                     continue;
                 }
                 if d2 > 1e-12 {
@@ -100,8 +106,9 @@ pub fn resolve_walls(pos: &mut Vec2, r: f32, map: &Map) -> bool {
     moved
 }
 
-/// Separate overlapping living soldiers by half the overlap each. Returns true if any moved.
-pub fn resolve_soldiers(soldiers: &mut [Soldier], r: f32) -> bool {
+/// Separate overlapping living soldiers by half the overlap each. Marks moved soldiers in
+/// `moved` and returns true if any moved.
+pub fn resolve_soldiers(soldiers: &mut [Soldier], r: f32, moved: &mut [bool]) -> bool {
     let n = soldiers.len();
     let min_d = 2.0 * r;
     let mut any = false;
@@ -114,8 +121,12 @@ pub fn resolve_soldiers(soldiers: &mut [Soldier], r: f32) -> bool {
                 continue;
             }
             let d = soldiers[j].pos - soldiers[i].pos;
+            if d.x.abs() >= min_d || d.y.abs() >= min_d {
+                continue;
+            }
             let d2 = d.length_sq();
-            if d2 >= min_d * min_d {
+            let md = min_d - COLLISION_EPS;
+            if d2 >= md * md {
                 continue;
             }
             let (dir, dist) = if d2 > 1e-12 {
@@ -128,6 +139,8 @@ pub fn resolve_soldiers(soldiers: &mut [Soldier], r: f32) -> bool {
             let push = dir * ((min_d - dist) * 0.5);
             soldiers[i].pos -= push;
             soldiers[j].pos += push;
+            moved[i] = true;
+            moved[j] = true;
             any = true;
         }
     }
@@ -155,45 +168,44 @@ pub fn move_soldiers(soldiers: &mut [Soldier], desired: &[Vec2], map: &Map, p: &
     }
     let steps = ((max_d / p.max_substep).ceil() as usize).max(1);
     let inv_steps = 1.0 / steps as f32;
-    let start: [Vec2; 64] = {
-        let mut a = [Vec2::ZERO; 64];
-        for (i, s) in soldiers.iter().enumerate().take(64) {
-            a[i] = s.pos;
-        }
-        a
-    };
+    let n = soldiers.len().min(64);
+    let mut start = [Vec2::ZERO; 64];
+    for i in 0..n {
+        start[i] = soldiers[i].pos;
+    }
+    let mut moved = [false; 64];
     for _ in 0..steps {
         for (s, v) in soldiers.iter_mut().zip(desired) {
             if s.alive {
                 s.pos += *v * (dt * inv_steps);
+                resolve_walls(&mut s.pos, p.radius, map);
             }
         }
+        // Soldier pushes, then walls again for the soldiers that were pushed: walls always win.
         for _ in 0..p.collision_iterations {
-            let mut any = false;
-            for s in soldiers.iter_mut() {
-                if s.alive {
-                    any |= resolve_walls(&mut s.pos, p.radius, map);
-                }
-            }
-            any |= resolve_soldiers(soldiers, p.radius);
-            if !any {
+            moved[..n].fill(false);
+            if !resolve_soldiers(soldiers, p.radius, &mut moved[..n]) {
                 break;
             }
+            for i in 0..n {
+                if moved[i] {
+                    resolve_walls(&mut soldiers[i].pos, p.radius, map);
+                }
+            }
         }
-        // Walls always win: final pass so no soldier ends inside a wall.
         for s in soldiers.iter_mut() {
             if s.alive {
-                resolve_walls(&mut s.pos, p.radius, map);
                 clamp_to_interior(&mut s.pos, p.radius, map);
             }
         }
     }
-    for (i, s) in soldiers.iter_mut().enumerate() {
-        if s.alive && i < 64 {
-            s.vel = (s.pos - start[i]) * (1.0 / dt);
-        } else if !s.alive {
-            s.vel = Vec2::ZERO;
-        }
+    for i in 0..n {
+        let s = &mut soldiers[i];
+        s.vel = if s.alive {
+            (s.pos - start[i]) * (1.0 / dt)
+        } else {
+            Vec2::ZERO
+        };
     }
 }
 

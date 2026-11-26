@@ -5,7 +5,7 @@
 //! heard commands 1..3, then enabled optional inputs (9.7) and recurrent memory (11.4).
 
 use crate::config::{SensorMode, TeamHealthMode};
-use crate::geom::{ray_circle, wrap_angle, Vec2};
+use crate::geom::{ray_circle, Vec2};
 use crate::map::Map;
 use crate::match_runner::Match;
 use crate::params::Params;
@@ -86,25 +86,47 @@ pub fn sense_one(
             }
         }
         SensorMode::Sectors => {
-            // Sectors tile the field of view: sector k covers [-fov/2 + k*w, -fov/2 + (k+1)*w).
-            let w = 2.0 * p.sector_half_width;
-            let start = -(r as f32) * p.sector_half_width;
+            // Sectors tile the field of view: sector k lies between boundary k and k + 1.
+            // Classified with cross products in the soldier's frame (no atan2).
+            let b = &p.sector_bounds;
             for (j, o) in soldiers.iter().enumerate() {
                 if j == i || !o.alive {
                     continue;
                 }
                 let rel = o.pos - me.pos;
-                let dist = rel.length();
+                let dist2 = rel.length_sq();
+                let reach = range + p.radius;
+                if dist2 > reach * reach {
+                    continue;
+                }
+                // Local frame: lx along the heading, ly to the right.
+                let lx = rel.x * ch + rel.y * sh;
+                let ly = -rel.x * sh + rel.y * ch;
+                let k = if p.sector_wide_fov {
+                    // Field of view over 180°: classify by angle.
+                    let w = 2.0 * p.sector_half_width;
+                    let f = (crate::math::atan2(ly, lx) + r as f32 * p.sector_half_width) / w;
+                    if !(0.0..=r as f32).contains(&f) {
+                        continue;
+                    }
+                    (f as usize).min(r - 1)
+                } else {
+                    // side(k) >= 0: on or clockwise of boundary k (valid within ±180°).
+                    let side = |k: usize| b[k].0 * ly - b[k].1 * lx;
+                    if side(0) < 0.0 || side(r) > 0.0 {
+                        continue;
+                    }
+                    let mut k = 0;
+                    while k + 1 < r && side(k + 1) >= 0.0 {
+                        k += 1;
+                    }
+                    k
+                };
+                let dist = dist2.sqrt();
                 let surface = (dist - p.radius).max(0.0);
                 if surface > range {
                     continue;
                 }
-                let bearing = wrap_angle(crate::math::atan2(rel.y, rel.x) - me.heading);
-                let f = (bearing - start) / w;
-                if !(0.0..r as f32).contains(&f) {
-                    continue;
-                }
-                let k = (f as usize).min(r - 1);
                 let slot = if o.team == me.team {
                     &mut friend[k]
                 } else {

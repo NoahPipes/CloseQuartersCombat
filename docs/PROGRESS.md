@@ -104,3 +104,40 @@ Commands are run from `sim/` unless noted.
 | CLI-01 (match, replay-info) | Done | `cqc-sim match --a ... --b ... --replay out.cqr` |
 | 20.2 Playwright smoke | Done | `viz/tests/e2e/smoke.spec.ts`: loads the sample, plays 3 s, frame counter advances, no console errors |
 | Cross-machine determinism (12.4 SHOULD) | Done | all transcendental math goes through pure-Rust `libm` (`cqc-core/src/math.rs`) |
+
+## M6 Training
+
+| ID | Status | Evidence (`sim/crates/cqc-sim/`) |
+|----|--------|----------|
+| GA-01 | Done | mutation only (`ga.rs`), no crossover anywhere |
+| GA-02 | Done | `elites_copied_unchanged_and_children_differ`; elites re-evaluated each generation (fresh or EMA) |
+| GA-03 | Done | `every_genome_gets_expected_matches_with_side_swaps` (paired maps, side swaps) |
+| GA-04 | Done | `hof.rs` `keeps_first_and_replaces_oldest`; HoF matches in the schedule and fitness |
+| GA-05 | Done | `benchmark_jobs`, `win_rate_vs_baseline` logged every `ga.benchmark_every` |
+| GA-06 | Done | `fitness.rs` `terms_follow_table_24`; `terms_mean` / `terms_best` per generation |
+| GA-07 | Done | `guaranteed_change_even_with_zero_rates`, `self_adaptive_sigma_bounded_and_weights_clamped`, `mutation_rate_statistics` |
+| GA-08 | Done | all GA randomness from `Rng::from_parts([run seed, generation, purpose])`; `schedule_is_reproducible` |
+| GA-09 | Done | parent id, birth generation, elite age in genomes and checkpoints |
+| PERF-01 | Measured | `cqc-sim bench`: about 145–165k ticks/s single-thread on a 2.1 GHz Xeon VM core with the default 100 m arena (target 160k), about 120k on the denser 30 m arena. Remaining cost: sensing (LOS ray casts), network, movement. See the bench output in docs/PROGRESS.md notes below. |
+| PERF-02 | Done | rayon, one match per task; `--threads`, `run.threads`, `SLURM_CPUS_PER_TASK`; 88% efficiency at 4 threads here |
+| PERF-03 | Done | `cqc-core/tests/alloc.rs`: counting allocator, 0 allocations over 3,000 steady-state ticks |
+| PERF-04 | Done | `cqc-sim bench` reports ticks/s, matches/s, per-phase timing (sense, think, move, fire, bullets) |
+| DATA-04 | Done | `train_resume.rs` `run_layout_and_log_fields` (config.toml, run.json, generations.jsonl, checkpoints, champions, hof, replays/index.json, logs) |
+| 13.8 replay sampling | Done | best vs second (both sides) and best vs baseline every `replay.every`; end-of-session replay vs the previous session's best |
+| CLI-01 (train, bench) | Done | |
+
+## M7 HPC hardening
+
+| ID | Status | Evidence |
+|----|--------|----------|
+| HPC-01 | Done | `time_budget_stops_cleanly`; budget check uses the slowest recent generation x `run.budget_safety_factor` |
+| HPC-02 | Done | `sigterm_finishes_generation_checkpoints_and_exits_zero` (SIGTERM, SIGINT, SIGUSR1) |
+| HPC-03 | Done | checkpoint every `run.checkpoint_every_minutes` and at shutdown |
+| HPC-04 | Done | `interrupt_and_resume_equals_uninterrupted_run`: train 3 + resume (from an older checkpoint) to 6 gives the same generations.jsonl and final population as 6 uninterrupted |
+| HPC-05 | Done | pure Rust, no system packages |
+| HPC-06 | Done | `resolve_threads` |
+| HPC-07 | Done | `scripts/hellbender/train.sbatch`, `chain.sh`, `docs/HELLBENDER.md` |
+| HPC-08 | Done | one progress line per generation with best/mean fitness, win rate vs baseline, s/gen, generations left |
+| DATA-03 | Done | `checkpoint.rs`: atomic write + fsync + rename, CRC32 (`corruption_detected_by_crc`, `save_keeps_newest_and_survives_interrupted_write`) |
+| CLI-01 (resume), CLI-02 (tournament, export-champion) | Done | `run_layout_and_log_fields`, `config_change_requires_flag` |
+| Real 5-hour Hellbender session | Not run | requires the cluster; scripts and guide provided |

@@ -231,3 +231,294 @@ pub fn cmd_replay_to_json(
         }
     }
 }
+
+/// `cqc-sim train` (SPEC 18, 16.1).
+pub fn cmd_train(
+    config: PathBuf,
+    out: PathBuf,
+    time_budget: Option<String>,
+    threads: Option<usize>,
+    generations: Option<u64>,
+    quiet: bool,
+) -> Result<(), String> {
+    use crate::logging::Logger;
+    use crate::session::*;
+    use crate::train::*;
+    let cfg = crate::cli::load_config(&config)?;
+    let dir = RunDir::new(&out);
+    if dir.generations().exists() || dir.checkpoints().join("latest.txt").exists() {
+        return Err(format!(
+            "{} already contains a run; use `cqc-sim resume {}`",
+            out.display(),
+            out.display()
+        ));
+    }
+    dir.create()?;
+    write_bytes(&dir.config(), cfg.to_toml_string().as_bytes())?;
+    let budget = match &time_budget {
+        Some(s) => cqc_core::config::parse_duration(s)?,
+        None => cfg.time_budget_secs()?,
+    };
+    let threads = resolve_threads(threads, &cfg);
+    let now = unix_now();
+    let sessions =
+        vec![json!({ "start_utc": utc_iso(now), "start_generation": 0, "threads": threads })];
+    write_run_json(&dir, &cfg, &sessions)?;
+    let mut log = Logger::new(Some(
+        &dir.logs()
+            .join(format!("session_{}.log", utc_file_stamp(now))),
+    ));
+    log.quiet = quiet;
+    log.line(&format!(
+        "cqc-sim {} ({}) new training run '{}' in {} with {threads} threads, budget {budget:.0} s",
+        cqc_core::SIM_VERSION,
+        GIT_HASH,
+        cfg.run.name,
+        out.display()
+    ));
+    let stop = crate::signals::StopFlag::install();
+    let mut st = TrainState::new(&cfg);
+    run_session(
+        &cfg,
+        &dir,
+        &mut st,
+        &SessionArgs {
+            budget_s: budget,
+            threads,
+            generations,
+            quiet,
+        },
+        &mut log,
+        sessions,
+        &stop,
+    )?;
+    Ok(())
+}
+
+/// `cqc-sim resume` (SPEC 16.1; HPC-04): continue from the latest valid checkpoint.
+pub fn cmd_resume(
+    run: PathBuf,
+    time_budget: Option<String>,
+    threads: Option<usize>,
+    generations: Option<u64>,
+    allow_config_change: bool,
+    config: Option<PathBuf>,
+    quiet: bool,
+) -> Result<(), String> {
+    use crate::checkpoint;
+    use crate::logging::Logger;
+    use crate::session::*;
+    use crate::train::*;
+    let dir = RunDir::new(&run);
+    let (ck, path, warnings) = checkpoint::load_latest(&dir.checkpoints())?;
+    let ck_cfg =
+        Config::from_toml_str(&ck.config_toml).map_err(|e| format!("checkpoint config: {e}"))?;
+    let cfg = match &config {
+        Some(p) => crate::cli::load_config(p)?,
+        None => ck_cfg.clone(),
+    };
+    let now = unix_now();
+    let mut log = Logger::new(Some(
+        &dir.logs()
+            .join(format!("session_{}.log", utc_file_stamp(now))),
+    ));
+    log.quiet = quiet;
+    for w in &warnings {
+        log.line(&format!("warning: {w}"));
+    }
+    if cfg.hash() != ck.config_hash {
+        let changes = cqc_core::config::diff_keys(&ck_cfg, &cfg);
+        if !allow_config_change {
+            return Err(format!(
+                "config differs from the checkpoint ({} keys: {}); pass --allow-config-change to continue anyway",
+                changes.len(),
+                changes.join(", ")
+            ));
+        }
+        for c in &changes {
+            log.line(&format!("config change: {c}"));
+        }
+        write_bytes(
+            &dir.root
+                .join(format!("config_from_g{:06}.toml", ck.state.generation)),
+            cfg.to_toml_string().as_bytes(),
+        )?;
+    }
+    let dropped = truncate_generation_log(&dir, ck.state.generation)?;
+    let budget = match &time_budget {
+        Some(s) => cqc_core::config::parse_duration(s)?,
+        None => cfg.time_budget_secs()?,
+    };
+    let threads = resolve_threads(threads, &cfg);
+    let mut sessions = read_sessions(&dir);
+    sessions.push(json!({ "start_utc": utc_iso(now), "start_generation": ck.state.generation, "threads": threads, "resumed_from": path.file_name().map(|f| f.to_string_lossy().to_string()) }));
+    write_run_json(&dir, &cfg, &sessions)?;
+    log.line(&format!(
+        "cqc-sim {} ({}) resuming '{}' from {} (generation {}), dropped {dropped} stale log lines, {threads} threads, budget {budget:.0} s",
+        cqc_core::SIM_VERSION,
+        GIT_HASH,
+        cfg.run.name,
+        path.display(),
+        ck.state.generation
+    ));
+    let stop = crate::signals::StopFlag::install();
+    let mut st = ck.state;
+    run_session(
+        &cfg,
+        &dir,
+        &mut st,
+        &SessionArgs {
+            budget_s: budget,
+            threads,
+            generations,
+            quiet,
+        },
+        &mut log,
+        sessions,
+        &stop,
+    )?;
+    Ok(())
+}
+
+/// `cqc-sim export-champion DIR --generation G|latest --out g.json`.
+pub fn cmd_export_champion(run: PathBuf, generation: String, out: PathBuf) -> Result<(), String> {
+    use crate::checkpoint;
+    use crate::train::RunDir;
+    let dir = RunDir::new(&run);
+    let genome = if generation == "latest" {
+        let (ck, _, _) = checkpoint::load_latest(&dir.checkpoints())?;
+        ck.state
+            .last_best
+            .ok_or("the latest checkpoint has no evaluated generation yet")?
+    } else {
+        let g: u64 = generation
+            .parse()
+            .map_err(|_| format!("bad generation '{generation}' (number or 'latest')"))?;
+        let champ = dir.champions().join(format!("g{g:06}_best.json"));
+        if champ.exists() {
+            Genome::from_json(&read_string(&champ)?)?
+        } else {
+            let p = dir.checkpoints().join(checkpoint::checkpoint_name(g + 1));
+            let ck = checkpoint::decode(&read_bytes(&p).map_err(|_| {
+                format!(
+                    "no champion file or checkpoint for generation {g} (looked for {} and {})",
+                    champ.display(),
+                    p.display()
+                )
+            })?)?;
+            ck.state.last_best.ok_or("checkpoint has no best genome")?
+        }
+    };
+    write_bytes(&out, genome.to_json().as_bytes())?;
+    println!(
+        "exported {} (fitness {:?}) to {}",
+        genome.id,
+        genome.fitness,
+        out.display()
+    );
+    Ok(())
+}
+
+/// `cqc-sim tournament --genomes DIR --matches N`: round robin between saved genomes.
+pub fn cmd_tournament(
+    genomes: PathBuf,
+    matches: usize,
+    config: Option<PathBuf>,
+    threads: Option<usize>,
+    include_baseline: bool,
+) -> Result<(), String> {
+    use rayon::prelude::*;
+    let cfg = config_or_default(&config)?;
+    let p = Params::new(&cfg);
+    let mut entries: Vec<(String, Option<Genome>)> = Vec::new();
+    let mut files: Vec<_> = std::fs::read_dir(&genomes)
+        .map_err(|e| format!("cannot read {}: {e}", genomes.display()))?
+        .filter_map(|e| e.ok().map(|e| e.path()))
+        .filter(|p| p.extension().is_some_and(|x| x == "json"))
+        .collect();
+    files.sort();
+    for f in files {
+        let g = Genome::from_json(&read_string(&f)?)?;
+        g.check_compatible(&p)
+            .map_err(|e| format!("{}: {e}", f.display()))?;
+        entries.push((
+            f.file_stem().unwrap().to_string_lossy().to_string(),
+            Some(g),
+        ));
+    }
+    if include_baseline {
+        entries.push(("baseline".into(), None));
+    }
+    let n = entries.len();
+    if n < 2 {
+        return Err("need at least two genomes (or --baseline)".into());
+    }
+    let mut jobs = Vec::new();
+    for i in 0..n {
+        for j in i + 1..n {
+            for k in 0..matches {
+                let map_seed =
+                    cqc_core::rng::derive_seed(&[cfg.run.seed, i as u64, j as u64, (k / 2) as u64]);
+                let seed = cqc_core::rng::derive_seed(&[map_seed, k as u64]);
+                let (a, b) = if k % 2 == 0 { (i, j) } else { (j, i) };
+                jobs.push((a, b, map_seed, seed));
+            }
+        }
+    }
+    let threads = crate::train::resolve_threads(threads, &cfg);
+    let pool = rayon::ThreadPoolBuilder::new()
+        .num_threads(threads)
+        .build()
+        .map_err(|e| e.to_string())?;
+    let spec = |i: usize| match &entries[i].1 {
+        Some(g) => ControllerSpec::Brain(g),
+        None => ControllerSpec::Baseline,
+    };
+    let results: Vec<Option<u8>> = pool.install(|| {
+        jobs.par_iter()
+            .map(|&(a, b, ms, s)| {
+                let map = cqc_core::map::gen::generate(&cfg, ms);
+                play_match(&cfg, &map, s, [spec(a), spec(b)], None)
+                    .result
+                    .winner
+            })
+            .collect()
+    });
+    let mut score = vec![vec![0.0f64; n]; n];
+    let mut played = vec![vec![0usize; n]; n];
+    for (&(a, b, _, _), w) in jobs.iter().zip(&results) {
+        let (sa, sb) = match w {
+            Some(0) => (1.0, 0.0),
+            Some(_) => (0.0, 1.0),
+            None => (0.5, 0.5),
+        };
+        score[a][b] += sa;
+        score[b][a] += sb;
+        played[a][b] += 1;
+        played[b][a] += 1;
+    }
+    let width = entries.iter().map(|e| e.0.len()).max().unwrap_or(8).max(8);
+    print!("{:width$}", "row vs col");
+    for e in &entries {
+        print!(" {:>8}", &e.0[..e.0.len().min(8)]);
+    }
+    println!("  overall");
+    for i in 0..n {
+        print!("{:width$}", entries[i].0);
+        let (mut s, mut c) = (0.0, 0);
+        for j in 0..n {
+            if i == j {
+                print!(" {:>8}", "-");
+            } else {
+                print!(" {:>8.2}", score[i][j] / played[i][j] as f64);
+                s += score[i][j];
+                c += played[i][j];
+            }
+        }
+        println!("  {:.3}", s / c as f64);
+    }
+    println!(
+        "(win rate of the row against the column; draws count 0.5; {matches} matches per pair)"
+    );
+    Ok(())
+}

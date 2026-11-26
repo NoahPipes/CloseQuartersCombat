@@ -1,0 +1,32 @@
+#!/bin/bash
+# Train CloseQuartersCombat on Hellbender in one 5-hour Slurm job (SPEC 16.2).
+# Submit from the repository root:   sbatch scripts/hellbender/train.sbatch
+# The first job starts a new run; later jobs resume it from the latest checkpoint.
+#SBATCH --job-name=cqc-train
+#SBATCH --time=05:00:00
+#SBATCH --nodes=1
+#SBATCH --ntasks=1
+#SBATCH --cpus-per-task=32          # adjust to the partition
+#SBATCH --mem=8G
+#SBATCH --signal=B:USR1@600         # SIGUSR1 10 minutes before the time limit
+#SBATCH --output=runs/%x-%j.out
+##SBATCH --partition=<check the Hellbender documentation>
+
+set -euo pipefail
+RUN=${RUN:-runs/baseline_01}
+CONFIG=${CONFIG:-sim/configs/baseline.toml}
+BUDGET=${BUDGET:-4h45m}
+BIN=./sim/target/release/cqc-sim
+mkdir -p runs
+
+if [ ! -x "$BIN" ]; then
+  echo "building $BIN"
+  (cd sim && cargo build --release)
+fi
+
+# exec so the simulator itself receives SIGUSR1/SIGTERM from Slurm and checkpoints cleanly.
+if [ -f "$RUN/checkpoints/latest.txt" ]; then
+  exec "$BIN" resume "$RUN" --time-budget "$BUDGET"
+else
+  exec "$BIN" train --config "$CONFIG" --out "$RUN" --time-budget "$BUDGET"
+fi

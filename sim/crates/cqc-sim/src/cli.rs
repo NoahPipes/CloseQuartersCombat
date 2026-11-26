@@ -25,6 +25,83 @@ pub enum Cmd {
         /// Path to a config.toml file.
         config: PathBuf,
     },
+    /// Start a new training run.
+    Train {
+        #[arg(long)]
+        config: PathBuf,
+        /// Run directory to create (runs/<name>).
+        #[arg(long)]
+        out: PathBuf,
+        /// Stop cleanly before this much wall time, e.g. 4h45m (default: run.time_budget).
+        #[arg(long)]
+        time_budget: Option<String>,
+        /// Worker threads (default: run.threads, SLURM_CPUS_PER_TASK or all cores).
+        #[arg(long)]
+        threads: Option<usize>,
+        /// Stop after this many generations in total (overrides ga.max_generations).
+        #[arg(long)]
+        generations: Option<u64>,
+        /// Only write progress to the session log, not stdout.
+        #[arg(long)]
+        quiet: bool,
+    },
+    /// Continue a run from its latest valid checkpoint.
+    Resume {
+        /// Run directory.
+        run: PathBuf,
+        #[arg(long)]
+        time_budget: Option<String>,
+        #[arg(long)]
+        threads: Option<usize>,
+        /// Stop after this many generations in total.
+        #[arg(long)]
+        generations: Option<u64>,
+        /// Continue even if the config differs from the checkpoint (logs every changed key).
+        #[arg(long)]
+        allow_config_change: bool,
+        /// Use this config instead of the one stored in the checkpoint.
+        #[arg(long)]
+        config: Option<PathBuf>,
+        #[arg(long)]
+        quiet: bool,
+    },
+    /// Export a genome (best of a generation) from a run's champions or checkpoints.
+    ExportChampion {
+        run: PathBuf,
+        /// Generation number, or `latest`.
+        #[arg(long, default_value = "latest")]
+        generation: String,
+        #[arg(long)]
+        out: PathBuf,
+    },
+    /// Round-robin between saved genomes (JSON files in a folder); prints a win-rate table.
+    Tournament {
+        #[arg(long)]
+        genomes: PathBuf,
+        /// Matches per pair (half on each side).
+        #[arg(long, default_value_t = 10)]
+        matches: usize,
+        #[arg(long)]
+        config: Option<PathBuf>,
+        #[arg(long)]
+        threads: Option<usize>,
+        /// Include the scripted baseline bot as a participant.
+        #[arg(long)]
+        baseline: bool,
+    },
+    /// Performance benchmark: ticks/s, matches/s, per-phase timing, scaling and recording overhead.
+    Bench {
+        #[arg(long)]
+        config: Option<PathBuf>,
+        #[arg(long, default_value_t = 1)]
+        threads: usize,
+        /// Matches per thread.
+        #[arg(long, default_value_t = 8)]
+        matches: usize,
+        /// Also measure replay recording overhead.
+        #[arg(long)]
+        record: bool,
+    },
     /// Play (and optionally record) a single match between two controllers.
     Match {
         /// Blue controller: genome JSON path, `random-genome:SEED`, `baseline`, `dummy` or `random`.
@@ -196,6 +273,50 @@ pub fn run() -> i32 {
             created_utc,
             run_name,
         }),
+        Cmd::Train {
+            config,
+            out,
+            time_budget,
+            threads,
+            generations,
+            quiet,
+        } => crate::commands::cmd_train(config, out, time_budget, threads, generations, quiet),
+        Cmd::Resume {
+            run,
+            time_budget,
+            threads,
+            generations,
+            allow_config_change,
+            config,
+            quiet,
+        } => crate::commands::cmd_resume(
+            run,
+            time_budget,
+            threads,
+            generations,
+            allow_config_change,
+            config,
+            quiet,
+        ),
+        Cmd::ExportChampion {
+            run,
+            generation,
+            out,
+        } => crate::commands::cmd_export_champion(run, generation, out),
+        Cmd::Tournament {
+            genomes,
+            matches,
+            config,
+            threads,
+            baseline,
+        } => crate::commands::cmd_tournament(genomes, matches, config, threads, baseline),
+        Cmd::Bench {
+            config,
+            threads,
+            matches,
+            record,
+        } => config_or_default(&config)
+            .map(|c| print!("{}", crate::bench::run_bench(&c, threads, matches, record))),
         Cmd::ReplayInfo { file } => commands::cmd_replay_info(file),
         Cmd::ReplayToJson { file, out, summary } => {
             commands::cmd_replay_to_json(file, out, summary)

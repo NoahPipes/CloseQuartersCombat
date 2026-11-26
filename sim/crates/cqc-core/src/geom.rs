@@ -117,7 +117,18 @@ impl Neg for Vec2 {
 #[inline]
 pub fn wrap_angle(a: f32) -> f32 {
     use std::f32::consts::{PI, TAU};
-    let mut r = (a + PI) % TAU;
+    // Fast path for the common case of a small step past the boundary.
+    let mut r = a;
+    if (-3.0 * PI..3.0 * PI).contains(&r) {
+        while r >= PI {
+            r -= TAU;
+        }
+        while r < -PI {
+            r += TAU;
+        }
+        return r;
+    }
+    r = (a + PI) % TAU;
     if r < 0.0 {
         r += TAU;
     }

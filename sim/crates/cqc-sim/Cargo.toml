@@ -10,7 +10,7 @@ name = "cqc-sim"
 path = "src/main.rs"
 
 [dependencies]
-cqc-core = { path = "../cqc-core" }
+cqc-core = { path = "../cqc-core", features = ["timing"] }
 serde.workspace = true
 serde_json.workspace = true
 toml.workspace = true

@@ -448,6 +448,9 @@ pub struct GaConfig {
     pub tournament_size: usize,
     pub rounds: usize,
     pub hof_matches: usize,
+    /// Curriculum option: fitness-bearing matches per genome against the scripted baseline bot
+    /// (0 = off, the SPEC 13.2 schedule). Separate from the measurement-only benchmark.
+    pub baseline_matches: usize,
     pub hof_every: u64,
     pub hof_size: usize,
     pub benchmark_every: u64,
@@ -469,6 +472,7 @@ impl Default for GaConfig {
             tournament_size: 3,
             rounds: 5,
             hof_matches: 2,
+            baseline_matches: 0,
             hof_every: 10,
             hof_size: 50,
             benchmark_every: 5,
@@ -562,6 +566,8 @@ pub struct BaselineConfig {
     pub fine_step_deg: f64,
     /// Walk toward enemies farther than this; stop and shoot inside it.
     pub engage_distance_m: f64,
+    /// After this many shots at a target that is still visible, advance toward it while firing.
+    pub advance_after_shots: u32,
 }
 
 impl Default for BaselineConfig {
@@ -576,6 +582,7 @@ impl Default for BaselineConfig {
             search_memory_s: 0.5,
             fine_step_deg: 3.0,
             engage_distance_m: 15.0,
+            advance_after_shots: 10,
         }
     }
 }
