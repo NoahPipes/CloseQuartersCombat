@@ -102,7 +102,8 @@ fn writer_output_parses_back_to_the_same_data() {
     };
     let mut rec = ReplayRecorder::new(&cfg, &m, meta);
     // Record while keeping our own copy of the true state for comparison.
-    let mut truth: Vec<(u32, Vec<(f32, f32, f32, bool)>, usize)> = Vec::new();
+    type Pose = (f32, f32, f32, bool);
+    let mut truth: Vec<(u32, Vec<Pose>, usize)> = Vec::new();
     use cqc_core::replay::Recorder;
     m.emit_events = true;
     rec.frame(&m);
