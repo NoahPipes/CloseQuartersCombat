@@ -10,8 +10,12 @@ uninterrupted run).
 From an OnDemand shell (or `ssh` login), in your home directory:
 
 ```bash
-curl https://sh.rustup.rs -sSf | sh -s -- -y
+curl https://sh.rustup.rs -sSf | sh -s -- -y --profile minimal
 ```
+
+The `--profile minimal` matters: the default profile also downloads the offline Rust documentation
+(about 20,000 small files), which is very slow on cluster filesystems and is never used here.
+Do the install and the build on a login node, not inside a compute job.
 
 ```bash
 source "$HOME/.cargo/env"
@@ -24,6 +28,10 @@ git clone https://github.com/NoahPipes/CloseQuartersCombat.git
 ```bash
 cd CloseQuartersCombat/sim && cargo build --release
 ```
+
+If you already installed Rust with the default profile, run `rustup set profile minimal` and
+`rustup component remove rust-docs`. The first `cargo` command in `sim/` downloads the pinned
+compiler (1.97.0, from `sim/rust-toolchain.toml`) once; that is a few minutes at most.
 
 No root access or system packages are needed beyond the standard toolchain (HPC-05). The build
 targets the `x86-64-v3` CPU level (`sim/.cargo/config.toml`) so every node runs identical code; if a

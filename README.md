@@ -41,7 +41,7 @@ GitHub Actions).
 
 ## Quick start
 
-Requirements: Rust (installed automatically at the pinned version by `rustup`) and Node.js 22.
+Requirements: Rust via [rustup](https://rustup.rs) (the pinned version installs automatically; for development also run `rustup component add rustfmt clippy`) and Node.js 22.
 
 ```bash
 cd sim && cargo build --release
