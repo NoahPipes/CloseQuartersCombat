@@ -24,6 +24,13 @@ if [ ! -x "$BIN" ]; then
   (cd sim && cargo build --release)
 fi
 
+# A run directory without a checkpoint (e.g. preempted before the first one was written) cannot be
+# resumed and `train` refuses to overwrite it: move it aside and start fresh.
+if [ -d "$RUN" ] && [ ! -f "$RUN/checkpoints/latest.txt" ]; then
+  mv "$RUN" "$RUN.unresumable-$(date +%Y%m%dT%H%M%S)"
+  echo "moved checkpoint-less $RUN aside"
+fi
+
 # exec so the simulator itself receives SIGUSR1/SIGTERM from Slurm and checkpoints cleanly.
 if [ -f "$RUN/checkpoints/latest.txt" ]; then
   exec "$BIN" resume "$RUN" --time-budget "$BUDGET"

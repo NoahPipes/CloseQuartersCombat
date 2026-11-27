@@ -60,6 +60,18 @@ or `BUDGET` to change the run directory, config or time budget, and edit `--cpus
 `--partition` for your allocation. Slurm sends `SIGUSR1` ten minutes before the limit; the simulator
 finishes the current generation, checkpoints and exits 0.
 
+Create the output folder before submitting, because Slurm opens the `--output` file before the
+script runs and a missing `runs/` folder makes the job fail without a log:
+
+```bash
+mkdir -p runs
+```
+
+If Slurm warns that the job went to the `requeue` partition, it can be preempted by higher-priority
+jobs. That is safe: the simulator checkpoints on SIGTERM and the requeued job resumes from the
+checkpoint. If you would rather not be preempted, set `--partition` in `train.sbatch` to one you
+are allowed to use.
+
 To queue several 5-hour sessions back to back:
 
 ```bash
