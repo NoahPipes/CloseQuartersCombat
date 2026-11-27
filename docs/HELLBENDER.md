@@ -103,6 +103,12 @@ sbatch --export=ALL,RUN=runs/mine,CONFIG=sim/configs/mine.toml scripts/hellbende
 sbatch --time=02:00:00 --cpus-per-task=16 --partition=NAME scripts/hellbender/train.sbatch
 ```
 
+**Threads:** the job uses every CPU Slurm allocated on the node (`SLURM_CPUS_ON_NODE`), so
+`--ntasks=1 --cpus-per-task=N` and `--ntasks=N --cpus-per-task=1` both give N threads. `THREADS=16` overrides it.
+One process cannot span nodes, so keep `--nodes=1` and N at most the CPUs of one node
+(`sinfo -p requeue -o "%P %c %m %D"`). Check the first line of the job output: "with N threads".
+`sbatch --test-only ...` checks a request and shows the estimated start without submitting.
+
 **Time budget:** if `BUDGET` is unset the job uses `[run] time_budget` from the run's config (default
 4h45m); `BUDGET=3h` overrides it. A resumed run uses the config stored in its checkpoint, so edit the
 budget there with `BUDGET=...` or `RESUME_ARGS="--config new.toml --allow-config-change"`. Keep the

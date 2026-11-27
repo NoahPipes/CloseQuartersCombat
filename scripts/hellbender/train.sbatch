@@ -19,6 +19,14 @@ CONFIG=${CONFIG:-sim/configs/baseline.toml}
 # (default 4h45m); set it (e.g. BUDGET=3h) to override the config. Keep it about 15 minutes
 # below the --time limit above so the final checkpoint and replays finish.
 BUDGET=${BUDGET:-}
+# Threads: THREADS if set, otherwise every CPU Slurm allocated on this node (so both
+# `--ntasks=1 --cpus-per-task=N` and `--ntasks=N --cpus-per-task=1` use all N), otherwise the
+# simulator's own default (SLURM_CPUS_PER_TASK, then all cores).
+THREADS=${THREADS:-${SLURM_CPUS_ON_NODE:-}}
+THREADS_ARGS=""
+if [ -n "$THREADS" ]; then
+  THREADS_ARGS="--threads $THREADS"
+fi
 BUDGET_ARGS=""
 if [ -n "$BUDGET" ]; then
   BUDGET_ARGS="--time-budget $BUDGET"
@@ -44,8 +52,8 @@ fi
 # exec so the simulator itself receives SIGUSR1/SIGTERM from Slurm and checkpoints cleanly.
 if [ -f "$RUN/checkpoints/latest.txt" ]; then
   # shellcheck disable=SC2086
-  exec "$BIN" resume "$RUN" $BUDGET_ARGS $RESUME_ARGS
+  exec "$BIN" resume "$RUN" $THREADS_ARGS $BUDGET_ARGS $RESUME_ARGS
 else
   # shellcheck disable=SC2086
-  exec "$BIN" train --config "$CONFIG" --out "$RUN" $BUDGET_ARGS
+  exec "$BIN" train --config "$CONFIG" --out "$RUN" $THREADS_ARGS $BUDGET_ARGS
 fi
