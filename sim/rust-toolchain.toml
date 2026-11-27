@@ -1,6 +1,9 @@
 # Pinned so CI, laptops and Hellbender build the same compiler output (SPEC 12.4) and new
 # clippy lints in later releases do not break CI. rustup installs it automatically.
+# "minimal" skips rust-docs (about 20,000 small files, very slow on cluster filesystems).
+# Extras are added only where needed: CI installs rustfmt and clippy itself, and
+# scripts/build_wasm.sh adds the wasm32 target. For local development run:
+#   rustup component add rustfmt clippy
 [toolchain]
 channel = "1.97.0"
-components = ["rustfmt", "clippy"]
-targets = ["wasm32-unknown-unknown"]
+profile = "minimal"
