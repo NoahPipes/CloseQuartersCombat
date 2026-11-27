@@ -84,6 +84,18 @@ Watch progress:
 tail -f runs/cqc-train-*.out
 ```
 
+## After every `git pull`: rebuild
+
+`git pull` updates the source but not the program. Rebuild on the login node before submitting, or the job
+may fail with a confusing config error (for example a setting the old build does not know):
+
+```bash
+cd sim && cargo build --release
+```
+
+`train.sbatch` refuses to start (with this reminder) if any source file is newer than the binary. It does
+not rebuild by itself because compute nodes may have no internet access to fetch crates.
+
 ## Submitting jobs: the syntax
 
 `train.sbatch` is configured with environment variables (`RUN`, `CONFIG`, `BUDGET`, `RESUME_ARGS`); `sbatch`

@@ -41,6 +41,13 @@ if [ ! -x "$BIN" ]; then
   echo "building $BIN"
   (cd sim && cargo build --release)
 fi
+# A stale binary (sources updated by `git pull` but not rebuilt) fails in confusing ways, e.g. a
+# config using a newer setting is rejected. Do not rebuild here (compute nodes may have no internet
+# to fetch crates): tell the user to rebuild on the login node.
+if [ -n "$(find sim -type f -not -path '*/target/*' \( -path '*/src/*' -o -name build.rs -o -name Cargo.toml -o -name Cargo.lock -o -name rust-toolchain.toml \) -newer "$BIN" -print -quit)" ]; then
+  echo "error: $BIN is older than the source code. On the login node run:  cd sim && cargo build --release" >&2
+  exit 1
+fi
 
 # A run directory without a checkpoint (e.g. preempted before the first one was written) cannot be
 # resumed and `train` refuses to overwrite it: move it aside and start fresh.
