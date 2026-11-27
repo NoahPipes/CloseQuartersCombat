@@ -279,7 +279,7 @@ export class PixiRenderer {
     const range = sens.max_range_m;
     const fov = (sens.fov_deg * Math.PI) / 180;
     const angles =
-      sens.mode === 'sectors'
+      sens.mode !== 'rays'
         ? Array.from({ length: rays }, (_, k) => -fov / 2 + ((k + 0.5) * fov) / rays)
         : sens.ray_angles_deg.map((a) => (a * Math.PI) / 180);
     const p = soldierAt(r, s, pos, this.pose);
@@ -287,7 +287,7 @@ export class PixiRenderer {
     const n = r.soldierCount;
     const myTeam = s < n / 2 ? 0 : 1;
     const dist = (c: number) => (1 - c / 255) * range;
-    if (sens.mode === 'sectors') {
+    if (sens.mode !== 'rays') {
       for (let k = 0; k <= rays; k++) {
         const a = p.heading - fov / 2 + (k * fov) / rays;
         g.moveTo(p.x, p.y).lineTo(p.x + Math.cos(a) * 3, p.y + Math.sin(a) * 3).stroke({ width: 0.02, color: 0xffffff, alpha: 0.35 });

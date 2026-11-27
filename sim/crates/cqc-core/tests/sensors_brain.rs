@@ -496,3 +496,185 @@ fn ablation_changes_brain_inputs() {
     let wall = run(ControllerSpec::BrainAblated(&g, 0, 5));
     assert_ne!(full, wall, "zeroing the wall rays must change behaviour");
 }
+
+fn hybrid_cfg(per_team: usize, bearing: bool) -> Config {
+    let mut c = cfg(SensorMode::Hybrid, per_team);
+    c.sensors.extra.bearing = bearing;
+    c
+}
+
+#[test]
+fn hybrid_and_bearing_input_layout() {
+    let p = Params::new(&hybrid_cfg(2, false));
+    // 15 sector/wall inputs + 6 scalars + 3 thin enemy + 3 thin friend.
+    assert_eq!(p.n_inputs, 21 + 6);
+    let names = p.input_names();
+    assert_eq!(names[21], "thin_enemy_1");
+    assert_eq!(names[26], "thin_friend_3");
+    let p = Params::new(&hybrid_cfg(2, true));
+    assert_eq!(p.n_inputs, 21 + 6 + 4);
+    assert_eq!(p.input_names()[27], "enemy_bearing");
+    assert_eq!(p.input_names().len(), p.n_inputs);
+    // Bearing works with any sensor mode and does not add thin rays.
+    let mut c = cfg(SensorMode::Sectors, 2);
+    c.sensors.extra.bearing = true;
+    c.sensors.extra.memory = 2;
+    let p = Params::new(&c);
+    assert_eq!(p.n_inputs, 21 + 4 + 2);
+    assert_eq!(p.memory_input_base(), 25);
+    // More sectors: 9 sectors give 3 x 9 + 6 inputs.
+    let mut c = cfg(SensorMode::Sectors, 2);
+    c.sensors.rays_per_set = 9;
+    assert_eq!(Params::new(&c).n_inputs, 27 + 6);
+}
+
+#[test]
+fn hybrid_thin_rays_see_what_the_sectors_report() {
+    let map = Map::from_text(OPEN, 1.0).unwrap();
+    let c = hybrid_cfg(2, false);
+    // Thin rays at -4°, 0°, +4°. Enemy straight ahead at 8 m, friend at +4° 6 m, second enemy at +20°.
+    let a4 = 4f32.to_radians();
+    let a20 = 20f32.to_radians();
+    let place = [
+        (5.5, 5.5, 0.0),
+        (5.5 + 6.0 * a4.cos(), 5.5 + 6.0 * a4.sin(), 0.0),
+        (13.5, 5.5, 180.0),
+        (5.5 + 9.0 * a20.cos(), 5.5 + 9.0 * a20.sin(), 180.0),
+    ];
+    let mut m = scene(&c, &map, &place);
+    sense_all(&mut m);
+    let r = row(&m, 0);
+    assert_eq!(r.len(), 27);
+    // Sector enemy values: centre sector (index 2) sees the enemy at 7.75 m; the +20° enemy is in sector 4.
+    assert!(approx(r[5 + 2], 1.0 - 7.75 / 40.0), "{:?}", &r[5..10]);
+    assert!(r[5 + 3] > 0.0);
+    // Thin enemy rays: only the centre ray (index 1) sees an enemy.
+    assert_eq!(r[21], 0.0);
+    assert!(approx(r[22], 1.0 - 7.75 / 40.0), "{}", r[22]);
+    assert_eq!(r[23], 0.0);
+    // Thin friend rays: the +4° ray (index 2) sees the friend at 5.75 m.
+    assert_eq!(&r[24..26], &[0.0, 0.0]);
+    assert!(approx(r[26], 1.0 - 5.75 / 40.0), "{}", r[26]);
+    // A wall between hides the enemy from the thin rays too.
+    let mut m = scene(
+        &c,
+        &map,
+        &[
+            (5.5, 11.5, 0.0),
+            (16.5, 11.5, 180.0),
+            (20.0, 3.0, 0.0),
+            (20.0, 18.0, 0.0),
+        ],
+    );
+    sense_all(&mut m);
+    assert!(row(&m, 0)[21..24].iter().all(|&v| v == 0.0));
+}
+
+#[test]
+fn bearing_inputs_encode_angle_and_distance() {
+    let map = Map::from_text(OPEN, 1.0).unwrap();
+    let c = hybrid_cfg(2, true);
+    let a20 = 20f32.to_radians();
+    let am30 = (-30f32).to_radians();
+    // Enemy at +20° (10 m) and a nearer teammate at -30° (4 m); the other Blue and Red are elsewhere.
+    let place = [
+        (5.5, 5.5, 0.0),
+        (5.5 + 4.0 * am30.cos(), 5.5 + 4.0 * am30.sin(), 0.0),
+        (5.5 + 10.0 * a20.cos(), 5.5 + 10.0 * a20.sin(), 180.0),
+        (19.0, 19.0, 180.0),
+    ];
+    let mut m = scene(&c, &map, &place);
+    sense_all(&mut m);
+    let r = row(&m, 0);
+    let b = 27;
+    assert!(
+        approx(r[b], 0.5 + 0.5 * 20.0 / 60.0),
+        "enemy bearing {}",
+        r[b]
+    );
+    assert!(
+        approx(r[b + 1], 1.0 - 9.75 / 40.0),
+        "enemy near {}",
+        r[b + 1]
+    );
+    assert!(
+        approx(r[b + 2], 0.5 - 0.5 * 30.0 / 60.0),
+        "friend bearing {}",
+        r[b + 2]
+    );
+    assert!(
+        approx(r[b + 3], 1.0 - 3.75 / 40.0),
+        "friend near {}",
+        r[b + 3]
+    );
+    assert!(r.iter().all(|v| (0.0..=1.0).contains(v)));
+    // Nothing visible: dead centre bearing and zero closeness.
+    let mut m = scene(
+        &c,
+        &map,
+        &[
+            (5.5, 8.5, 180.0),
+            (5.5, 14.5, 180.0),
+            (19.0, 3.0, 0.0),
+            (19.0, 18.0, 0.0),
+        ],
+    );
+    sense_all(&mut m);
+    let r = row(&m, 0);
+    assert_eq!((r[b], r[b + 1], r[b + 3]), (0.5, 0.0, 0.0));
+    // The nearest of several enemies wins; a wall hides the nearer one.
+    let place = [
+        (5.5, 11.5, 0.0),
+        (3.0, 3.0, 0.0),
+        (13.5, 11.5, 180.0),
+        (9.5, 15.5, 180.0),
+    ];
+    let mut m = scene(&c, &map, &place);
+    sense_all(&mut m);
+    // Enemy 2 at (13.5, 11.5) is behind the wall column at x = 11 (rows 10..=12): hidden; enemy 3 is visible.
+    let r = row(&m, 0);
+    let ang = (15.5f32 - 11.5).atan2(9.5 - 5.5);
+    assert!(
+        approx(r[b], 0.5 + 0.5 * ang / 60f32.to_radians()),
+        "{} vs {}",
+        r[b],
+        ang
+    );
+}
+
+#[test]
+fn baseline_beats_dummy_in_hybrid_and_bearing_modes() {
+    let mut c = Config::default();
+    c.map.grid_size = 30;
+    c.sensors.mode = SensorMode::Hybrid;
+    c.sensors.extra.bearing = true;
+    let rate = win_rate_vs_dummy(&c, 60);
+    eprintln!("baseline vs dummy (hybrid + bearing): {rate}");
+    assert!(rate > 0.95, "win rate {rate}");
+}
+
+#[test]
+fn new_sensor_modes_are_deterministic() {
+    let mut c = Config::default();
+    c.map.grid_size = 40;
+    c.sensors.mode = SensorMode::Hybrid;
+    c.sensors.extra.bearing = true;
+    let g = Genome::random(&c, genome_id(0, 0), 0, &mut Rng::new(7));
+    let p = Params::new(&c);
+    let map = generate(&c, 5);
+    let run = || {
+        let mut m = Match::new(
+            &c,
+            &map,
+            9,
+            [
+                ControllerSpec::Brain(&g).build(&c, &p, 9, 0),
+                ControllerSpec::Baseline.build(&c, &p, 9, 1),
+            ],
+        );
+        let mut rec = HashRecorder::default();
+        m.run_with(&mut rec);
+        rec.frame_hashes
+    };
+    assert_eq!(run(), run());
+}

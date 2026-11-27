@@ -85,7 +85,7 @@ pub fn sense_one(
                 }
             }
         }
-        SensorMode::Sectors => {
+        SensorMode::Sectors | SensorMode::Hybrid => {
             // Sectors tile the field of view: sector k lies between boundary k and k + 1.
             // Classified with cross products in the soldier's frame (no atan2).
             let b = &p.sector_bounds;
@@ -215,8 +215,85 @@ pub fn sense_one(
         row[b] = me.damage_signal;
         b += 1;
     }
+    // Hybrid thin rays: nearest enemy and friend along a few narrow rays around the centre.
+    if !p.thin.is_empty() {
+        let nt = p.thin.len();
+        for (k, &(rc, rs)) in p.thin.iter().enumerate() {
+            let dir = Vec2::new(ch * rc - sh * rs, sh * rc + ch * rs);
+            let wall = map.raycast(me.pos, dir, range).map_or(range, |h| h.t);
+            let (mut e, mut f) = (f32::INFINITY, f32::INFINITY);
+            for (j, o) in soldiers.iter().enumerate() {
+                if j == i || !o.alive {
+                    continue;
+                }
+                if let Some(t) = ray_circle(me.pos, dir, o.pos, p.radius) {
+                    if t < wall && t <= range {
+                        let slot = if o.team == me.team { &mut f } else { &mut e };
+                        if t < *slot {
+                            *slot = t;
+                        }
+                    }
+                }
+            }
+            row[b + k] = closeness(e.is_finite().then_some(e), range);
+            row[b + nt + k] = closeness(f.is_finite().then_some(f), range);
+        }
+        b += 2 * nt;
+    }
+    // Bearing inputs: where the nearest visible enemy / friend is, and how close.
+    if p.bearing {
+        for (n, want_enemy) in [true, false].into_iter().enumerate() {
+            let (bear, near) = match nearest_visible(p, map, soldiers, i, want_enemy, sh, ch) {
+                Some((surface, angle)) => (
+                    (0.5 + 0.5 * angle / p.fov_half).clamp(0.0, 1.0),
+                    closeness(Some(surface), range),
+                ),
+                None => (0.5, 0.0),
+            };
+            row[b + 2 * n] = bear;
+            row[b + 2 * n + 1] = near;
+        }
+        b += 4;
+    }
     row[b..b + p.memory].copy_from_slice(memory);
     seen
+}
+
+/// Nearest enemy (or friend) inside the field of view and range with a clear line of sight:
+/// returns (surface distance, signed bearing in radians, positive = clockwise/right).
+fn nearest_visible(
+    p: &Params,
+    map: &Map,
+    soldiers: &[Soldier],
+    i: usize,
+    enemy: bool,
+    sh: f32,
+    ch: f32,
+) -> Option<(f32, f32)> {
+    let me = &soldiers[i];
+    let mut best: Option<(f32, f32)> = None;
+    for (j, o) in soldiers.iter().enumerate() {
+        if j == i || !o.alive || (o.team != me.team) != enemy {
+            continue;
+        }
+        let rel = o.pos - me.pos;
+        let dist = rel.length();
+        let surface = (dist - p.radius).max(0.0);
+        if surface > p.sensor_range || best.is_some_and(|(d, _)| surface >= d) {
+            continue;
+        }
+        let lx = rel.x * ch + rel.y * sh;
+        let ly = -rel.x * sh + rel.y * ch;
+        let angle = crate::math::atan2(ly, lx);
+        if angle.abs() > p.fov_half {
+            continue;
+        }
+        if dist > 0.0 && map.raycast(me.pos, rel * (1.0 / dist), dist).is_some() {
+            continue;
+        }
+        best = Some((surface, angle));
+    }
+    best
 }
 
 #[cfg(test)]

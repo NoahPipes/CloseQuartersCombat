@@ -65,6 +65,12 @@ pub struct Params {
 
     // Sensors.
     pub sensor_mode: SensorMode,
+    /// Hybrid mode: (cos, sin) of each thin ray's angle relative to the heading.
+    pub thin: Vec<(f32, f32)>,
+    /// Bearing inputs enabled.
+    pub bearing: bool,
+    /// Half the field of view, radians.
+    pub fov_half: f32,
     pub rays: usize,
     /// Relative ray angles (radians), from most counterclockwise to most clockwise.
     pub ray_angles: Vec<f32>,
@@ -135,7 +141,19 @@ impl Params {
             + ex.enemies_alive as usize
             + ex.time_left as usize
             + ex.damage_taken as usize;
-        let n_inputs = 3 * rays + 6 + n_extra + ex.memory;
+        let thin: Vec<(f32, f32)> = if se.mode == SensorMode::Hybrid {
+            let n = se.thin_rays;
+            (0..n)
+                .map(|k| {
+                    let a = (k as f32 - (n as f32 - 1.0) / 2.0) * d2r(se.thin_spacing_deg);
+                    (crate::math::cos(a), crate::math::sin(a))
+                })
+                .collect()
+        } else {
+            Vec::new()
+        };
+        let n_inputs =
+            3 * rays + 6 + n_extra + 2 * thin.len() + if ex.bearing { 4 } else { 0 } + ex.memory;
         let n_outputs = BASE_OUTPUTS + ex.memory;
         Params {
             dt: cfg.dt() as f32,
@@ -185,6 +203,9 @@ impl Params {
             min_damage: b.min_damage as f32,
             max_damage: b.max_damage as f32,
             sensor_mode: se.mode,
+            thin,
+            bearing: ex.bearing,
+            fov_half: fov / 2.0,
             rays,
             ray_angles,
             ray_cos,
@@ -268,6 +289,21 @@ impl Params {
         }
         if self.extra_damage_taken {
             v.push("damage_taken".into());
+        }
+        for set in ["thin_enemy", "thin_friend"] {
+            for i in 0..self.thin.len() {
+                v.push(format!("{set}_{}", i + 1));
+            }
+        }
+        if self.bearing {
+            for n in [
+                "enemy_bearing",
+                "enemy_near",
+                "friend_bearing",
+                "friend_near",
+            ] {
+                v.push(n.to_string());
+            }
         }
         for i in 0..self.memory {
             v.push(format!("memory_in_{}", i + 1));

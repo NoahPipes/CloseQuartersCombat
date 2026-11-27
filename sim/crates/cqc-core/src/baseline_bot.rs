@@ -53,7 +53,7 @@ impl BaselineBot {
     pub fn new(cfg: &BaselineConfig, p: &Params, seed: u64) -> Self {
         let aim = match p.sensor_mode {
             SensorMode::Rays => p.ray_angles.clone(),
-            SensorMode::Sectors => {
+            SensorMode::Sectors | SensorMode::Hybrid => {
                 let w = 2.0 * p.sector_half_width;
                 let start = -(p.rays as f32) * p.sector_half_width;
                 (0..p.rays).map(|k| start + (k as f32 + 0.5) * w).collect()
@@ -134,7 +134,7 @@ impl BaselineBot {
                         a.shoot = true;
                     }
                 }
-                SensorMode::Sectors => {
+                SensorMode::Sectors | SensorMode::Hybrid => {
                     let side = if k > c { 1.0 } else { -1.0 };
                     let dist = k.abs_diff(c);
                     if dist >= 2 {

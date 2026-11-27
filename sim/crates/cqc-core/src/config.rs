@@ -281,6 +281,9 @@ impl Default for BulletConfig {
 pub enum SensorMode {
     Rays,
     Sectors,
+    /// Sectors (no blind gaps) plus a few thin enemy/friend rays around the centre for precise
+    /// aiming (`sensors.thin_rays`, `sensors.thin_spacing_deg`).
+    Hybrid,
 }
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
@@ -299,6 +302,9 @@ pub struct SensorExtra {
     pub time_left: bool,
     pub damage_taken: bool,
     pub damage_taken_decay_s: f64,
+    /// Bearing inputs: signed angle and closeness of the nearest visible enemy and friend
+    /// (4 inputs; bearing is encoded as 0.5 + angle / fov, so 0.5 = straight ahead).
+    pub bearing: bool,
     /// Number of recurrent (Elman) memory units (SPEC 11.4). Owner answer Q7: enabled.
     pub memory: usize,
 }
@@ -312,6 +318,7 @@ impl Default for SensorExtra {
             time_left: false,
             damage_taken: false,
             damage_taken_decay_s: 0.5,
+            bearing: false,
             memory: 4,
         }
     }
@@ -325,6 +332,10 @@ pub struct SensorConfig {
     pub rays_per_set: usize,
     pub fov_deg: f64,
     pub max_range_m: f64,
+    /// Hybrid mode: number of thin enemy and friend rays around the centre.
+    pub thin_rays: usize,
+    /// Hybrid mode: angle between adjacent thin rays, degrees.
+    pub thin_spacing_deg: f64,
     pub team_health_mode: TeamHealthMode,
     pub extra: SensorExtra,
 }
@@ -336,6 +347,8 @@ impl Default for SensorConfig {
             rays_per_set: 5,
             fov_deg: 120.0,
             max_range_m: 40.0,
+            thin_rays: 3,
+            thin_spacing_deg: 4.0,
             team_health_mode: TeamHealthMode::All,
             extra: SensorExtra::default(),
         }
@@ -751,6 +764,9 @@ impl Config {
         }
         if se.fov_deg <= 0.0 || se.fov_deg > 360.0 {
             e.push("sensors.fov_deg must be in (0, 360]".into());
+        }
+        if se.thin_rays == 0 || se.thin_rays > 15 || se.thin_spacing_deg <= 0.0 {
+            e.push("sensors.thin_rays must be in 1..=15 and thin_spacing_deg positive".into());
         }
         if se.max_range_m <= 0.0 {
             e.push("sensors.max_range_m must be positive".into());
