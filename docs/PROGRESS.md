@@ -198,3 +198,12 @@ Commands are run from `sim/` unless noted.
 | Sector mode, memory units, optional inputs | Done (M4) | SEN-05, SEN-06, NN-05 |
 | Fitness tuning | Done | all weights in `[fitness]`, including the optional no-target shot penalty |
 | Comparison report | Done | `docs/EXPERIMENTS.md` (5 variants x 300 generations); `scripts/run_experiments.sh`, `scripts/summarize_experiments.py` |
+
+## Sensor extensions (owner request)
+
+| Item | Status | Evidence |
+|----|--------|----------|
+| Hybrid sensor mode | Done | `sensors.mode = "hybrid"`; tests `hybrid_and_bearing_input_layout`, `hybrid_thin_rays_see_what_the_sectors_report` |
+| Bearing inputs for the 1–4 closest enemies and friends | Done | `sensors.extra.bearing`, `bearing_count`; tests `bearing_inputs_encode_angle_and_distance`, `bearing_reports_the_two_closest_enemies_and_friends` |
+| Scripted bot, determinism, zero allocation with the new inputs | Done | `baseline_beats_dummy_in_hybrid_and_bearing_modes`, `two_target_bearing_is_deterministic...`, `alloc.rs` hybrid + bearing case |
+| Used for Hellbender training | Done | `baseline.toml`, `curriculum_stage1/2.toml` |

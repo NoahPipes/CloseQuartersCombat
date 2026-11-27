@@ -240,27 +240,39 @@ pub fn sense_one(
         }
         b += 2 * nt;
     }
-    // Bearing inputs: where the nearest visible enemy / friend is, and how close.
+    // Bearing inputs: where the closest visible enemies / friends are, and how close.
     if p.bearing {
-        for (n, want_enemy) in [true, false].into_iter().enumerate() {
-            let (bear, near) = match nearest_visible(p, map, soldiers, i, want_enemy, sh, ch) {
-                Some((surface, angle)) => (
-                    (0.5 + 0.5 * angle / p.fov_half).clamp(0.0, 1.0),
-                    closeness(Some(surface), range),
-                ),
-                None => (0.5, 0.0),
-            };
-            row[b + 2 * n] = bear;
-            row[b + 2 * n + 1] = near;
+        let n = p.bearing_count;
+        for want_enemy in [true, false] {
+            let mut top = [(0.0f32, 0.0f32); MAX_BEARING];
+            let found = nearest_visible(p, map, soldiers, i, want_enemy, sh, ch, &mut top[..n]);
+            for k in 0..n {
+                let (bear, near) = if k < found {
+                    let (surface, angle) = top[k];
+                    (
+                        (0.5 + 0.5 * angle / p.fov_half).clamp(0.0, 1.0),
+                        closeness(Some(surface), range),
+                    )
+                } else {
+                    (0.5, 0.0)
+                };
+                row[b + 2 * k] = bear;
+                row[b + 2 * k + 1] = near;
+            }
+            b += 2 * n;
         }
-        b += 4;
     }
     row[b..b + p.memory].copy_from_slice(memory);
     seen
 }
 
-/// Nearest enemy (or friend) inside the field of view and range with a clear line of sight:
-/// returns (surface distance, signed bearing in radians, positive = clockwise/right).
+/// Most targets a bearing block can hold (`sensors.extra.bearing_count` is validated to 1..=4).
+const MAX_BEARING: usize = 4;
+
+/// The closest enemies (or friends) inside the field of view and range with a clear line of
+/// sight, nearest first. Fills `out` with (surface distance, signed bearing in radians, positive
+/// = clockwise/right) and returns how many were found (at most `out.len()`).
+#[allow(clippy::too_many_arguments)]
 fn nearest_visible(
     p: &Params,
     map: &Map,
@@ -269,9 +281,11 @@ fn nearest_visible(
     enemy: bool,
     sh: f32,
     ch: f32,
-) -> Option<(f32, f32)> {
+    out: &mut [(f32, f32)],
+) -> usize {
     let me = &soldiers[i];
-    let mut best: Option<(f32, f32)> = None;
+    let cap = out.len();
+    let mut len = 0;
     for (j, o) in soldiers.iter().enumerate() {
         if j == i || !o.alive || (o.team != me.team) != enemy {
             continue;
@@ -279,7 +293,8 @@ fn nearest_visible(
         let rel = o.pos - me.pos;
         let dist = rel.length();
         let surface = (dist - p.radius).max(0.0);
-        if surface > p.sensor_range || best.is_some_and(|(d, _)| surface >= d) {
+        // Skip candidates that cannot make the list (cheap checks before the ray cast).
+        if surface > p.sensor_range || (len == cap && surface >= out[cap - 1].0) {
             continue;
         }
         let lx = rel.x * ch + rel.y * sh;
@@ -291,9 +306,18 @@ fn nearest_visible(
         if dist > 0.0 && map.raycast(me.pos, rel * (1.0 / dist), dist).is_some() {
             continue;
         }
-        best = Some((surface, angle));
+        // Insert keeping the list sorted by distance.
+        let mut pos = len.min(cap - 1);
+        if len < cap {
+            len += 1;
+        }
+        while pos > 0 && out[pos - 1].0 > surface {
+            out[pos] = out[pos - 1];
+            pos -= 1;
+        }
+        out[pos] = (surface, angle);
     }
-    best
+    len
 }
 
 #[cfg(test)]

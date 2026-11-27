@@ -1,0 +1,36 @@
+# Small, fast configuration for the learning sanity check (SPEC 20.3):
+# population 20, 200 generations, a few minutes on a laptop.
+# Uses the original 30 x 30 arena so matches are short.
+
+[run]
+name = "exp_hybrid_bearing2"
+seed = 12345
+time_budget = "1h"
+checkpoint_every_minutes = 2
+
+[map]
+grid_size = 30
+
+[match]
+soldiers_per_team = 10
+
+[ga]
+population = 20
+rounds = 3
+hof_matches = 2
+baseline_matches = 4      # curriculum: fitness-bearing matches vs the scripted bot (see README, learning check)
+hof_every = 10
+benchmark_every = 5
+benchmark_matches = 20
+max_generations = 300
+champion_every = 25
+
+[replay]
+every = 0
+
+[sensors]
+mode = "hybrid"
+
+[sensors.extra]
+bearing = true
+bearing_count = 2

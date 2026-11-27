@@ -84,6 +84,13 @@ Watch progress:
 tail -f runs/cqc-train-*.out
 ```
 
+## Sensor setup used for training
+
+`baseline.toml` and the curriculum configs use the hybrid sensors with bearing inputs for the two closest
+enemies and friends (39 inputs). A genome only works with the sensor settings it was trained with, so a
+run started before this change (for example `runs/curriculum` from an older checkout) cannot be resumed
+with the new configs: start a new run folder instead.
+
 ## If training does not improve: the two-stage curriculum
 
 On the full 100 x 100 arena the spec's default schedule can stall. Within a couple of generations

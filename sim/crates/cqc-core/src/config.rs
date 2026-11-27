@@ -305,6 +305,9 @@ pub struct SensorExtra {
     /// Bearing inputs: signed angle and closeness of the nearest visible enemy and friend
     /// (4 inputs; bearing is encoded as 0.5 + angle / fov, so 0.5 = straight ahead).
     pub bearing: bool,
+    /// How many of the closest visible enemies, and how many of the closest friends, get bearing
+    /// inputs (1..=4). Inputs per target: bearing and closeness, enemies first, then friends.
+    pub bearing_count: usize,
     /// Number of recurrent (Elman) memory units (SPEC 11.4). Owner answer Q7: enabled.
     pub memory: usize,
 }
@@ -319,6 +322,7 @@ impl Default for SensorExtra {
             damage_taken: false,
             damage_taken_decay_s: 0.5,
             bearing: false,
+            bearing_count: 1,
             memory: 4,
         }
     }
@@ -767,6 +771,9 @@ impl Config {
         }
         if se.thin_rays == 0 || se.thin_rays > 15 || se.thin_spacing_deg <= 0.0 {
             e.push("sensors.thin_rays must be in 1..=15 and thin_spacing_deg positive".into());
+        }
+        if se.extra.bearing_count == 0 || se.extra.bearing_count > 4 {
+            e.push("sensors.extra.bearing_count must be in 1..=4".into());
         }
         if se.max_range_m <= 0.0 {
             e.push("sensors.max_range_m must be positive".into());

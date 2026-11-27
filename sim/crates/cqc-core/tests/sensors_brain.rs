@@ -513,7 +513,7 @@ fn hybrid_and_bearing_input_layout() {
     assert_eq!(names[26], "thin_friend_3");
     let p = Params::new(&hybrid_cfg(2, true));
     assert_eq!(p.n_inputs, 21 + 6 + 4);
-    assert_eq!(p.input_names()[27], "enemy_bearing");
+    assert_eq!(p.input_names()[27], "enemy1_bearing");
     assert_eq!(p.input_names().len(), p.n_inputs);
     // Bearing works with any sensor mode and does not add thin rays.
     let mut c = cfg(SensorMode::Sectors, 2);
@@ -670,6 +670,133 @@ fn new_sensor_modes_are_deterministic() {
             [
                 ControllerSpec::Brain(&g).build(&c, &p, 9, 0),
                 ControllerSpec::Baseline.build(&c, &p, 9, 1),
+            ],
+        );
+        let mut rec = HashRecorder::default();
+        m.run_with(&mut rec);
+        rec.frame_hashes
+    };
+    assert_eq!(run(), run());
+}
+
+#[test]
+fn bearing_reports_the_two_closest_enemies_and_friends() {
+    let map = Map::from_text(OPEN, 1.0).unwrap();
+    let mut c = hybrid_cfg(3, true);
+    c.sensors.extra.bearing_count = 2;
+    let p = Params::new(&c);
+    // 21 + 6 thin + 4 x 2 bearing + 4 memory = 35 + ... memory is 0 in these test configs.
+    assert_eq!(p.n_inputs, 21 + 6 + 8);
+    let names = p.input_names();
+    assert_eq!(
+        &names[27..35],
+        &[
+            "enemy1_bearing",
+            "enemy1_near",
+            "enemy2_bearing",
+            "enemy2_near",
+            "friend1_bearing",
+            "friend1_near",
+            "friend2_bearing",
+            "friend2_near"
+        ]
+    );
+    let at = |d: f32, deg: f32| {
+        let a = deg.to_radians();
+        (5.5 + d * a.cos(), 5.5 + d * a.sin())
+    };
+    // Soldier 0 at (5.5, 5.5) facing east. Blue 1, 2 are friends (far at -10° 12 m and near at 25° 4 m);
+    // Red 3, 4, 5 are enemies at +40° 6 m, -15° 9 m and +5° 14 m (the farthest, so it is not reported).
+    let (f1x, f1y) = at(12.0, -10.0);
+    let (f2x, f2y) = at(4.0, 25.0);
+    let (e1x, e1y) = at(6.0, 40.0);
+    let (e2x, e2y) = at(9.0, -15.0);
+    let (e3x, e3y) = at(14.0, 5.0);
+    let place = [
+        (5.5, 5.5, 0.0),
+        (f1x, f1y, 0.0),
+        (f2x, f2y, 0.0),
+        (e1x, e1y, 180.0),
+        (e2x, e2y, 180.0),
+        (e3x, e3y, 180.0),
+    ];
+    let mut m = scene(&c, &map, &place);
+    sense_all(&mut m);
+    let r = row(&m, 0);
+    let b = 27;
+    let bear = |deg: f32| 0.5 + 0.5 * deg / 60.0;
+    let near = |surface: f32| 1.0 - surface / 40.0;
+    assert!(
+        approx(r[b], bear(40.0)) && approx(r[b + 1], near(5.75)),
+        "nearest enemy: {:?}",
+        &r[b..b + 2]
+    );
+    assert!(
+        approx(r[b + 2], bear(-15.0)) && approx(r[b + 3], near(8.75)),
+        "second enemy: {:?}",
+        &r[b + 2..b + 4]
+    );
+    assert!(
+        approx(r[b + 4], bear(25.0)) && approx(r[b + 5], near(3.75)),
+        "nearest friend: {:?}",
+        &r[b + 4..b + 6]
+    );
+    assert!(
+        approx(r[b + 6], bear(-10.0)) && approx(r[b + 7], near(11.75)),
+        "second friend: {:?}",
+        &r[b + 6..b + 8]
+    );
+    // Only one enemy visible: the second slot is "nothing" (centre bearing, zero closeness).
+    let place = [
+        (5.5, 5.5, 0.0),
+        (3.0, 3.0, 0.0),
+        (3.0, 8.0, 0.0),
+        (e1x, e1y, 180.0),
+        (19.0, 19.0, 180.0),
+        (3.0, 17.0, 180.0),
+    ];
+    let mut m = scene(&c, &map, &place);
+    sense_all(&mut m);
+    let r = row(&m, 0);
+    assert!(approx(r[b], bear(40.0)));
+    assert_eq!((r[b + 2], r[b + 3]), (0.5, 0.0));
+    // Enemies behind the field of view are not reported (friends ahead of a west-facing soldier are).
+    let place = [
+        (5.5, 5.5, 180.0),
+        (3.0, 3.0, 0.0),
+        (3.0, 8.0, 0.0),
+        (e1x, e1y, 180.0),
+        (e2x, e2y, 180.0),
+        (e3x, e3y, 180.0),
+    ];
+    let mut m = scene(&c, &map, &place);
+    sense_all(&mut m);
+    let r = row(&m, 0);
+    assert_eq!((r[b], r[b + 1], r[b + 2], r[b + 3]), (0.5, 0.0, 0.5, 0.0));
+}
+
+#[test]
+fn two_target_bearing_is_deterministic_and_allocation_free_config_is_valid() {
+    let mut c = Config::default();
+    c.map.grid_size = 40;
+    c.sensors.mode = SensorMode::Hybrid;
+    c.sensors.extra.bearing = true;
+    c.sensors.extra.bearing_count = 2;
+    assert!(c.validate().is_ok());
+    c.sensors.extra.bearing_count = 5;
+    assert!(c.validate().is_err());
+    c.sensors.extra.bearing_count = 2;
+    let g = Genome::random(&c, genome_id(0, 0), 0, &mut Rng::new(8));
+    let p = Params::new(&c);
+    let map = generate(&c, 6);
+    let run = || {
+        let mut m = Match::new(
+            &c,
+            &map,
+            4,
+            [
+                ControllerSpec::Brain(&g).build(&c, &p, 4, 0),
+                ControllerSpec::Baseline.build(&c, &p, 4, 1),
             ],
         );
         let mut rec = HashRecorder::default();

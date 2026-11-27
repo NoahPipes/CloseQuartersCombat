@@ -32,13 +32,17 @@ brain_interval_ticks = 4
 max_duration_s = 0          # 0 = 3 s per arena metre (90 s for 30 m)
 
 [sensors]
-mode = "sectors"            # owner answer Q6; or "rays"
+mode = "hybrid"             # sectors (no blind gaps) + thin rays for precise aim; or "sectors" / "rays"
+thin_rays = 3               # hybrid: thin enemy and friend rays around the centre
+thin_spacing_deg = 4.0
 rays_per_set = 5
 fov_deg = 120
 max_range_m = 40
 
 [sensors.extra]
 memory = 4                  # owner answer Q7: recurrent memory units allowed
+bearing = true              # angle + closeness of the closest visible enemies and friends
+bearing_count = 2           # ... the two closest of each
 
 [network]
 hidden = [16]

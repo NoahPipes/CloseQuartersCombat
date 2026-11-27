@@ -69,6 +69,8 @@ pub struct Params {
     pub thin: Vec<(f32, f32)>,
     /// Bearing inputs enabled.
     pub bearing: bool,
+    /// Targets per team type (enemies / friends) that get bearing inputs.
+    pub bearing_count: usize,
     /// Half the field of view, radians.
     pub fov_half: f32,
     pub rays: usize,
@@ -152,8 +154,12 @@ impl Params {
         } else {
             Vec::new()
         };
-        let n_inputs =
-            3 * rays + 6 + n_extra + 2 * thin.len() + if ex.bearing { 4 } else { 0 } + ex.memory;
+        let n_inputs = 3 * rays
+            + 6
+            + n_extra
+            + 2 * thin.len()
+            + if ex.bearing { 4 * ex.bearing_count } else { 0 }
+            + ex.memory;
         let n_outputs = BASE_OUTPUTS + ex.memory;
         Params {
             dt: cfg.dt() as f32,
@@ -205,6 +211,7 @@ impl Params {
             sensor_mode: se.mode,
             thin,
             bearing: ex.bearing,
+            bearing_count: ex.bearing_count,
             fov_half: fov / 2.0,
             rays,
             ray_angles,
@@ -296,13 +303,11 @@ impl Params {
             }
         }
         if self.bearing {
-            for n in [
-                "enemy_bearing",
-                "enemy_near",
-                "friend_bearing",
-                "friend_near",
-            ] {
-                v.push(n.to_string());
+            for who in ["enemy", "friend"] {
+                for k in 1..=self.bearing_count {
+                    v.push(format!("{who}{k}_bearing"));
+                    v.push(format!("{who}{k}_near"));
+                }
             }
         }
         for i in 0..self.memory {

@@ -99,6 +99,8 @@ in `viz/public/play/`.
 | `ablate --genome g.json --inputs enemy` | Win rate vs the baseline with an input group zeroed |
 | `validate-config C` | Check a config and print every effective value |
 
+Sensor options (`sensors.mode` = `rays`, `sectors` or `hybrid`; `sensors.extra.bearing` with `bearing_count`) are described in `docs/DECISIONS.md` and compared in `docs/EXPERIMENTS.md`.
+
 Every number in the simulation is a config key (`cqc-sim validate-config` prints them all).
 
 ## Tests

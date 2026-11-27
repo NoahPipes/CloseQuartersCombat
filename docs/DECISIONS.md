@@ -73,3 +73,17 @@ default fitness weights, red hit puffs with a "reduce gore" toggle).
   `ga.baseline_matches = 4` (about 1.4 kills per match, 60-70% timeouts); stage 2 resumes the same run
   on 100 x 100 with `--allow-config-change`. Verified for a few generations only; long-run behaviour of
   stage 2 is untested.
+* **Hybrid sensor mode and bearing inputs (not in the spec; both optional).** `sensors.mode = "hybrid"` keeps
+  the sector wall/enemy/friend inputs and adds `sensors.thin_rays` (default 3, `thin_spacing_deg` 4°) thin
+  enemy rays and the same number of thin friend rays around the centre, for precise aiming.
+  `sensors.extra.bearing = true` adds, for the `bearing_count` (1..=4) closest visible enemies and then the
+  closest visible friends, two inputs each: the bearing (encoded 0.5 + angle / fov, so 0.5 is straight ahead
+  and the range stays [0, 1]) and the closeness. Missing targets read bearing 0.5, closeness 0. Visibility
+  means inside the field of view and range with a clear line of sight. Input order: wall, enemy and friend
+  sector sets, scalars, optional flags, thin enemy, thin friend, bearing blocks (enemies then friends),
+  memory. With hybrid, `bearing_count = 2` and 4 memory units the network has 39 inputs.
+* **Where the new sensors are on.** The owner asked for hybrid + two-target bearing for enemies and allies,
+  so `baseline.toml`, `curriculum_stage1.toml` and `curriculum_stage2.toml` use it. The code defaults, the
+  `quick_test` config, the golden replay and the bundled human-play champion stay on the spec's sector
+  inputs (the champion's network has a fixed input size). Genomes trained with one sensor setup cannot be
+  used with another.
