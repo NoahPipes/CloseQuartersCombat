@@ -15,7 +15,14 @@
 set -euo pipefail
 RUN=${RUN:-runs/baseline_01}
 CONFIG=${CONFIG:-sim/configs/baseline.toml}
-BUDGET=${BUDGET:-4h45m}
+# Time budget for this session. Leave BUDGET unset to use `[run] time_budget` from the config
+# (default 4h45m); set it (e.g. BUDGET=3h) to override the config. Keep it about 15 minutes
+# below the --time limit above so the final checkpoint and replays finish.
+BUDGET=${BUDGET:-}
+BUDGET_ARGS=""
+if [ -n "$BUDGET" ]; then
+  BUDGET_ARGS="--time-budget $BUDGET"
+fi
 # Extra arguments for `resume`, e.g. to switch config:
 #   RESUME_ARGS="--config sim/configs/curriculum_stage2.toml --allow-config-change"
 RESUME_ARGS=${RESUME_ARGS:-}
@@ -37,7 +44,8 @@ fi
 # exec so the simulator itself receives SIGUSR1/SIGTERM from Slurm and checkpoints cleanly.
 if [ -f "$RUN/checkpoints/latest.txt" ]; then
   # shellcheck disable=SC2086
-  exec "$BIN" resume "$RUN" --time-budget "$BUDGET" $RESUME_ARGS
+  exec "$BIN" resume "$RUN" $BUDGET_ARGS $RESUME_ARGS
 else
-  exec "$BIN" train --config "$CONFIG" --out "$RUN" --time-budget "$BUDGET"
+  # shellcheck disable=SC2086
+  exec "$BIN" train --config "$CONFIG" --out "$RUN" $BUDGET_ARGS
 fi

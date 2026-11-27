@@ -84,6 +84,30 @@ Watch progress:
 tail -f runs/cqc-train-*.out
 ```
 
+## Submitting jobs: the syntax
+
+`train.sbatch` is configured with environment variables (`RUN`, `CONFIG`, `BUDGET`, `RESUME_ARGS`); `sbatch`
+passes your environment on to the job. These are equivalent:
+
+```bash
+RUN=runs/mine CONFIG=sim/configs/mine.toml sbatch scripts/hellbender/train.sbatch
+```
+
+```bash
+sbatch --export=ALL,RUN=runs/mine,CONFIG=sim/configs/mine.toml scripts/hellbender/train.sbatch
+```
+
+`sbatch` options on the command line override the `#SBATCH` lines in the script, for example:
+
+```bash
+sbatch --time=02:00:00 --cpus-per-task=16 --partition=NAME scripts/hellbender/train.sbatch
+```
+
+**Time budget:** if `BUDGET` is unset the job uses `[run] time_budget` from the run's config (default
+4h45m); `BUDGET=3h` overrides it. A resumed run uses the config stored in its checkpoint, so edit the
+budget there with `BUDGET=...` or `RESUME_ARGS="--config new.toml --allow-config-change"`. Keep the
+budget about 15 minutes below the `--time` limit.
+
 ## Sensor setup used for training
 
 `baseline.toml` and the curriculum configs use the hybrid sensors with bearing inputs for the two closest
