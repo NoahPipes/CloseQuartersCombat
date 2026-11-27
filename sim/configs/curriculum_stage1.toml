@@ -1,0 +1,53 @@
+# STAGE 1 of the two-stage curriculum (see docs/DECISIONS.md and docs/HELLBENDER.md).
+# Train on the original 30 x 30 arena against the scripted bot until the win rate vs baseline
+# is clearly rising (commonly several hundred to a few thousand generations), then continue
+# the same run on the full arena with curriculum_stage2.toml:
+#   cqc-sim resume RUN --config configs/curriculum_stage2.toml --allow-config-change
+# Baseline training configuration (SPEC 15.2). Any key left out takes its default.
+# Run `cqc-sim validate-config configs/baseline.toml` to print every effective value.
+
+[run]
+name = "curriculum"
+seed = 20261125
+threads = 0                 # 0 = auto (SLURM_CPUS_PER_TASK or all cores)
+time_budget = "4h45m"       # stop and checkpoint before this much wall time
+checkpoint_every_minutes = 10
+keep_checkpoints = 3
+
+[map]
+grid_size = 30              # stage 1: small arena so soldiers meet and learn to shoot
+tile_size_m = 1.0
+wall_density_min = 0.12
+wall_density_max = 0.20
+block_gap = 1
+spawn_depth = 3
+symmetry = "rotate180"      # or "mirror_x"
+forbid_spawn_los = true
+max_attempts = 2000
+
+[match]
+soldiers_per_team = 10
+tick_rate_hz = 60
+brain_interval_ticks = 4
+max_duration_s = 0          # 0 = 3 s per arena metre (90 s for 30 m)
+
+[sensors]
+mode = "sectors"            # owner answer Q6; or "rays"
+rays_per_set = 5
+fov_deg = 120
+max_range_m = 40
+
+[sensors.extra]
+memory = 4                  # owner answer Q7: recurrent memory units allowed
+
+[network]
+hidden = [16]
+hidden_activation = "tanh"
+
+[ga]
+population = 100
+baseline_matches = 4        # fight the scripted bot for fitness: gives a gradient to climb
+
+[replay]
+every = 25
+debug_channel = true

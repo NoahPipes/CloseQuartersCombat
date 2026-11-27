@@ -84,6 +84,35 @@ Watch progress:
 tail -f runs/cqc-train-*.out
 ```
 
+## If training does not improve: the two-stage curriculum
+
+On the full 100 x 100 arena the spec's default schedule can stall. Within a couple of generations
+the population learns to stop shooting its own teammates, soldiers rarely meet an enemy, every
+match is a 300 s timeout with no kills, and mean fitness sits at about 30 (the draw payoff). Check
+with the `timeout_fraction` and `terms_mean.kills` columns of `generations.jsonl`.
+
+The fix is to learn to fight on the small arena first, against the scripted bot, then continue on
+the full arena. Stage 1 (30 x 30, `ga.baseline_matches = 4`):
+
+```bash
+RUN=runs/curriculum CONFIG=sim/configs/curriculum_stage1.toml sbatch scripts/hellbender/train.sbatch
+```
+
+Watch `win_rate_vs_baseline` in `runs/curriculum/generations.jsonl`. When it is clearly rising
+(for example above 0.5, or after one full session), stop the job so it checkpoints, then start
+stage 2 on the same run (it keeps the evolved brains and switches to 100 x 100):
+
+```bash
+scancel --signal=USR1 JOBID
+```
+
+```bash
+RUN=runs/curriculum RESUME_ARGS="--config sim/configs/curriculum_stage2.toml --allow-config-change" sbatch scripts/hellbender/train.sbatch
+```
+
+After that first stage-2 job, the checkpoint stores the stage-2 config, so later jobs and requeues
+need no extra arguments. Expect the first stage-2 generations to look worse (matches are long again).
+
 ## Option B: an OnDemand desktop session
 
 ```bash

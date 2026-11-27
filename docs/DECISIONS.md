@@ -66,3 +66,10 @@ default fitness weights, red hit puffs with a "reduce gore" toggle).
 * **Benchmark win rate** counts a draw as half a win.
 * **Rational tanh.** The network's tanh is a deterministic Padé approximation (max error 1e-4), faster
   than the portable `libm` tanh. `network.fast_tanh = true` selects an even cheaper approximation (NN-07).
+* **Two-stage curriculum (`curriculum_stage1.toml`, `curriculum_stage2.toml`).** Observed on the full
+  100 x 100 arena with the spec's schedule: after two generations the population stops shooting
+  (friendly fire was the main early penalty), nobody meets, every match times out with zero kills and
+  mean fitness stays at about 30 (the draw payoff). Stage 1 trains on 30 x 30 with
+  `ga.baseline_matches = 4` (about 1.4 kills per match, 60-70% timeouts); stage 2 resumes the same run
+  on 100 x 100 with `--allow-config-change`. Verified for a few generations only; long-run behaviour of
+  stage 2 is untested.
