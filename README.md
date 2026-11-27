@@ -22,6 +22,7 @@ against an evolved brain.
 | `docs/HELLBENDER.md` | Running training on the cluster. |
 | `docs/REPLAY_FORMAT.md` | The `.cqr` replay format. |
 | `docs/EXPERIMENTS.md` | Sensor, memory, input and fitness comparisons. |
+| `docs/CONFIG_REFERENCE.md` | Every configuration setting explained, with defaults. |
 
 ## Visualizer features
 
