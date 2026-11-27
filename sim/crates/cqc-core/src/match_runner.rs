@@ -258,6 +258,7 @@ impl<'a> Match<'a> {
         lap!(other_ns);
         self.turn();
         self.movement();
+        self.footsteps();
         lap!(move_ns);
         self.fire();
         lap!(fire_ns);
@@ -359,6 +360,10 @@ impl<'a> Match<'a> {
                 *h = (*h - decay).max(0.0);
             }
             s.damage_signal = (s.damage_signal - self.p.damage_signal_decay * dt).max(0.0);
+            for m in s.shots.iter_mut() {
+                m.loud = (m.loud - self.p.sound_decay_per_s * dt).max(0.0);
+            }
+            s.hit_strength = (s.hit_strength - self.p.hit_decay_per_s * dt).max(0.0);
             // Reloads advance unless sprinting (sprinting pauses the timer, SPEC 7.5).
             if s.reload_timer > 0.0 && !s.sprinting {
                 s.reload_timer -= dt;
@@ -505,6 +510,7 @@ impl<'a> Match<'a> {
                 angle,
             });
         }
+        self.gunshot(i);
         // Muzzle inside a wall (pressed against it): the bullet impacts that wall immediately.
         let to_muzzle = muzzle - center;
         let reach = to_muzzle.length();
@@ -527,6 +533,66 @@ impl<'a> Match<'a> {
             dir,
             travelled: 0.0,
         });
+    }
+
+    /// A gunshot is heard (when sound sensing is on) at full source loudness out to the hearing range.
+    fn gunshot(&mut self, shooter: usize) {
+        self.emit_sound(shooter, 1.0, self.p.sound_range);
+    }
+
+    /// Footsteps of sprinting soldiers: one sound every `sprint_step_interval_s` while sprinting and
+    /// actually moving, heard like a gunshot but quieter and with a shorter range.
+    fn footsteps(&mut self) {
+        if !self.p.sounds || self.p.sprint_loudness <= 0.0 {
+            return;
+        }
+        let dt = self.p.dt;
+        for i in 0..self.soldiers.len() {
+            let s = &mut self.soldiers[i];
+            if !s.alive || !s.sprinting || s.vel.length() <= self.p.moving_threshold {
+                s.step_timer = 0.0;
+                continue;
+            }
+            s.step_timer -= dt;
+            if s.step_timer <= 0.0 {
+                s.step_timer += self.p.sprint_interval;
+                self.emit_sound(i, self.p.sprint_loudness, self.p.sprint_range);
+            }
+        }
+    }
+
+    /// Every other living soldier within `range` hears a sound of source loudness `level`:
+    /// loudness falls linearly with distance and is cut by each wall tile on the straight line;
+    /// the heard direction gets a random error that grows with the number of wall tiles.
+    fn emit_sound(&mut self, source: usize, level: f32, range: f32) {
+        if !self.p.sounds {
+            return;
+        }
+        let (spos, steam) = (self.soldiers[source].pos, self.soldiers[source].team);
+        for j in 0..self.soldiers.len() {
+            let l = &self.soldiers[j];
+            if j == source || !l.alive || (!self.p.sound_hear_friendly && l.team == steam) {
+                continue;
+            }
+            let d = (spos - l.pos).length();
+            if d >= range {
+                continue;
+            }
+            let walls = self.map.wall_tiles_between(spos, l.pos);
+            let mut loud = level * (1.0 - d / range);
+            for _ in 0..walls {
+                loud *= self.p.sound_wall_factor;
+            }
+            if loud < self.p.sound_min_audible {
+                continue;
+            }
+            let mut angle = crate::math::atan2(spos.y - l.pos.y, spos.x - l.pos.x);
+            if walls > 0 && self.p.sound_wall_noise > 0.0 {
+                let sigma = (self.p.sound_wall_noise * walls as f32).min(1.5);
+                angle = crate::geom::wrap_angle(angle + self.rng.normal_f32(0.0, sigma));
+            }
+            self.soldiers[j].hear_shot(angle, loud, self.p.sound_merge, self.p.sound_slots);
+        }
     }
 
     fn broadcast(&mut self, speaker: usize, command: u8) {
@@ -598,6 +664,8 @@ impl<'a> Match<'a> {
                 tgt.hp -= dmg;
                 tgt.was_hit = true;
                 tgt.damage_signal = 1.0;
+                tgt.hit_angle = crate::math::atan2(-b.dir.y, -b.dir.x);
+                tgt.hit_strength = 1.0;
                 tgt.stats.damage_taken += effective;
                 if tgt.hp <= 0.0 && tgt.killer.is_none() && effective > 0.0 {
                     tgt.killer = Some(b.shooter);

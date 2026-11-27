@@ -207,3 +207,6 @@ Commands are run from `sim/` unless noted.
 | Bearing inputs for the 1–4 closest enemies and friends | Done | `sensors.extra.bearing`, `bearing_count`; tests `bearing_inputs_encode_angle_and_distance`, `bearing_reports_the_two_closest_enemies_and_friends` |
 | Scripted bot, determinism, zero allocation with the new inputs | Done | `baseline_beats_dummy_in_hybrid_and_bearing_modes`, `two_target_bearing_is_deterministic...`, `alloc.rs` hybrid + bearing case |
 | Used for Hellbender training | Done | `baseline.toml`, `curriculum_stage1/2.toml` |
+| Sound inputs: gunshots and sprint footsteps, with wall muffling | Done | `sensors.extra.sounds`, `[sound]`; tests `gunshots_give_direction_and_loudness...`, `two_sources_fill_two_slots...`, `heard_shots_fade...`, `walls_muffle_gunshots_and_blur_their_direction`, `sprinting_makes_footstep_noise...`, `continuous_sprinting_keeps_refreshing_the_sound`, `counts_wall_tiles_between_points` |
+| Hit direction input | Done | `sensors.extra.hit_direction`; test `hit_direction_points_back_at_the_shooter` |
+| Zero allocation and determinism with sound inputs | Done | `alloc.rs`, `sound_inputs_are_deterministic_and_off_by_default` |

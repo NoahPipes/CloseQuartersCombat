@@ -19,6 +19,7 @@ pub struct Config {
     pub bullets: BulletConfig,
     pub sensors: SensorConfig,
     pub comms: CommsConfig,
+    pub sound: SoundConfig,
     pub actions: ActionConfig,
     pub physics: PhysicsConfig,
     pub network: NetworkConfig,
@@ -308,6 +309,12 @@ pub struct SensorExtra {
     /// How many of the closest visible enemies, and how many of the closest friends, get bearing
     /// inputs (1..=4). Inputs per target: bearing and closeness, enemies first, then friends.
     pub bearing_count: usize,
+    /// Gunshot hearing: direction (full circle, 0.5 = straight ahead) and loudness of the
+    /// `sound_slots` loudest recent shots (2 inputs each). See `[sound]`.
+    pub sounds: bool,
+    pub sound_slots: usize,
+    /// Direction (same encoding) and strength of the last bullet that hit this soldier (2 inputs).
+    pub hit_direction: bool,
     /// Number of recurrent (Elman) memory units (SPEC 11.4). Owner answer Q7: enabled.
     pub memory: usize,
 }
@@ -323,6 +330,9 @@ impl Default for SensorExtra {
             damage_taken_decay_s: 0.5,
             bearing: false,
             bearing_count: 1,
+            sounds: false,
+            sound_slots: 2,
+            hit_direction: false,
             memory: 4,
         }
     }
@@ -377,6 +387,55 @@ impl Default for CommsConfig {
             decay_s: 1.0,
             threshold: 0.5,
             cooldown_s: 1.0,
+        }
+    }
+}
+
+/// Gunshot hearing (optional sensor inputs `sensors.extra.sounds` / `hit_direction`).
+/// Sound travels in a straight line; each wall tile on the line cuts the loudness and blurs the
+/// direction (real sound would bend around obstacles, which this does not model).
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(deny_unknown_fields, default)]
+pub struct SoundConfig {
+    /// Shots farther than this are inaudible; loudness falls linearly from 1 (adjacent) to 0.
+    pub hearing_range_m: f64,
+    /// A remembered shot fades linearly to nothing over this long.
+    pub decay_s: f64,
+    /// Loudness multiplier per wall tile between shooter and listener.
+    pub wall_loudness_factor: f64,
+    /// Standard deviation of the direction error per wall tile crossed, degrees.
+    pub wall_direction_noise_deg: f64,
+    /// Shots whose directions differ by less than this share one memory slot, degrees.
+    pub merge_angle_deg: f64,
+    /// Whether soldiers hear their teammates' shots (a soldier cannot tell friend from foe by ear).
+    pub hear_friendly: bool,
+    /// Shots quieter than this are ignored.
+    pub min_audible: f64,
+    /// The hit-direction signal fades over this long.
+    pub hit_decay_s: f64,
+    /// A sprinting soldier makes footstep noise heard like a gunshot: source loudness relative to a
+    /// gunshot (1.0), 0 = silent running.
+    pub sprint_loudness: f64,
+    /// Footsteps are inaudible beyond this distance (loudness falls linearly to 0 at this range).
+    pub sprint_range_m: f64,
+    /// Time between footstep sounds while sprinting.
+    pub sprint_step_interval_s: f64,
+}
+
+impl Default for SoundConfig {
+    fn default() -> Self {
+        Self {
+            hearing_range_m: 60.0,
+            decay_s: 1.5,
+            wall_loudness_factor: 0.5,
+            wall_direction_noise_deg: 10.0,
+            merge_angle_deg: 20.0,
+            hear_friendly: true,
+            min_audible: 0.02,
+            hit_decay_s: 1.0,
+            sprint_loudness: 0.6,
+            sprint_range_m: 30.0,
+            sprint_step_interval_s: 0.3,
         }
     }
 }
@@ -771,6 +830,23 @@ impl Config {
         }
         if se.thin_rays == 0 || se.thin_rays > 15 || se.thin_spacing_deg <= 0.0 {
             e.push("sensors.thin_rays must be in 1..=15 and thin_spacing_deg positive".into());
+        }
+        if se.extra.sound_slots == 0 || se.extra.sound_slots > 4 {
+            e.push("sensors.extra.sound_slots must be in 1..=4".into());
+        }
+        let so = &self.sound;
+        if so.hearing_range_m <= 0.0 || so.decay_s <= 0.0 || so.hit_decay_s <= 0.0 {
+            e.push("sound.hearing_range_m, decay_s and hit_decay_s must be positive".into());
+        }
+        if so.sprint_loudness < 0.0 || so.sprint_range_m <= 0.0 || so.sprint_step_interval_s <= 0.0
+        {
+            e.push("sound.sprint_loudness >= 0, sprint_range_m and sprint_step_interval_s must be positive".into());
+        }
+        if !(0.0..=1.0).contains(&so.wall_loudness_factor) || so.wall_direction_noise_deg < 0.0 {
+            e.push(
+                "sound.wall_loudness_factor must be in [0, 1] and wall_direction_noise_deg >= 0"
+                    .into(),
+            );
         }
         if se.extra.bearing_count == 0 || se.extra.bearing_count > 4 {
             e.push("sensors.extra.bearing_count must be in 1..=4".into());

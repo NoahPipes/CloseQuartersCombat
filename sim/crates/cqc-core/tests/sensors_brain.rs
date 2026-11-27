@@ -805,3 +805,422 @@ fn two_target_bearing_is_deterministic_and_allocation_free_config_is_valid() {
     };
     assert_eq!(run(), run());
 }
+
+// ---- gunshot hearing and hit direction ----------------------------------------------------
+
+fn sound_cfg(per_team: usize) -> Config {
+    let mut c = cfg(SensorMode::Sectors, per_team);
+    c.sensors.extra.sounds = true;
+    c.sensors.extra.sound_slots = 2;
+    c.sensors.extra.hit_direction = true;
+    c.sound.decay_s = 1000.0; // effectively no fading unless a test sets it
+    c.sound.hit_decay_s = 1000.0;
+    c.sound.wall_direction_noise_deg = 0.0;
+    c.weapon.spread_still_deg = 0.0;
+    c.weapon.spread_moving_deg = 0.0;
+    c.weapon.recoil_per_shot_deg = 0.0;
+    c.weapon.muzzle_offset_m = [0.0, 0.35];
+    c
+}
+
+fn shoot_action() -> Action {
+    Action {
+        shoot: true,
+        ..Action::IDLE
+    }
+}
+
+/// Gunshot inputs of soldier 0: slot 1 and slot 2 (bearing, loudness) and the hit input.
+fn sound_row(m: &Match) -> ([f32; 2], [f32; 2], [f32; 2]) {
+    let r = row(m, 0);
+    ([r[21], r[22]], [r[23], r[24]], [r[25], r[26]])
+}
+
+fn near(a: f32, b: f32, tol: f32) -> bool {
+    (a - b).abs() < tol
+}
+
+#[test]
+fn sound_input_layout() {
+    let p = Params::new(&sound_cfg(2));
+    assert_eq!(p.n_inputs, 15 + 6 + 4 + 2);
+    let names = p.input_names();
+    assert_eq!(
+        &names[21..27],
+        &[
+            "sound1_bearing",
+            "sound1_loud",
+            "sound2_bearing",
+            "sound2_loud",
+            "hit_bearing",
+            "hit_strength"
+        ]
+    );
+    assert_eq!(names.len(), p.n_inputs);
+}
+
+#[test]
+fn sounds_give_direction_and_loudness_to_everyone_but_the_shooter() {
+    let map = Map::from_text(OPEN, 1.0).unwrap();
+    let c = sound_cfg(2);
+    // Blue 0 listens at (10.5, 15.5) facing east. Red 2 shoots from 10 m north, Blue 1 stands by.
+    let place = [
+        (10.5, 15.5, 0.0),
+        (3.5, 18.5, 0.0),
+        (10.5, 5.5, 90.0),
+        (19.0, 19.0, 180.0),
+    ];
+    let mut m = scene(&c, &map, &place);
+    m.overrides[2] = Some(shoot_action());
+    m.step();
+    sense_all(&mut m);
+    let (s1, s2, hit) = sound_row(&m);
+    assert!(
+        near(s1[0], 0.25, 0.01),
+        "north of an east-facing soldier is a quarter turn left: {s1:?}"
+    );
+    assert!(
+        near(s1[1], 1.0 - 10.0 / 60.0, 0.01),
+        "loudness falls with distance: {s1:?}"
+    );
+    assert_eq!(s2, [0.5, 0.0], "only one source");
+    assert_eq!(hit[1], 0.0, "shot at but not hit... bullet flies south at x = 10.5 and hits Blue 0 only later or not at all in 1 tick");
+    // The shooter does not hear itself; a teammate of the listener hears it too (everyone's shots count).
+    assert_eq!(row(&m, 2)[22], 0.0);
+    assert!(row(&m, 1)[22] > 0.0);
+    // The bearing follows the soldier's heading: after turning to face north it is dead ahead.
+    m.soldiers[0].heading = -std::f32::consts::FRAC_PI_2;
+    sense_all(&mut m);
+    assert!(near(sound_row(&m).0[0], 0.5, 0.01));
+}
+
+#[test]
+fn two_sources_fill_two_slots_loudest_first_and_repeats_merge() {
+    let map = Map::from_text(OPEN, 1.0).unwrap();
+    let c = sound_cfg(2);
+    // Red 2 north (10 m), Red 3 west (7 m, louder). Both shoot repeatedly.
+    let place = [
+        (10.5, 15.5, 0.0),
+        (19.0, 19.0, 0.0),
+        (10.5, 5.5, -90.0),
+        (3.5, 15.5, 180.0),
+    ];
+    let mut m = scene(&c, &map, &place);
+    m.overrides[2] = Some(shoot_action());
+    m.overrides[3] = Some(shoot_action());
+    for _ in 0..40 {
+        m.step(); // four shots each: repeated shots from one place share a slot
+    }
+    sense_all(&mut m);
+    let (s1, s2, _) = sound_row(&m);
+    assert!(s1[0] < 0.01 || s1[0] > 0.99, "behind (west): {s1:?}");
+    assert!(near(s1[1], 1.0 - 7.0 / 60.0, 0.01), "{s1:?}");
+    assert!(
+        near(s2[0], 0.25, 0.01) && near(s2[1], 1.0 - 10.0 / 60.0, 0.01),
+        "{s2:?}"
+    );
+}
+
+#[test]
+fn heard_shots_fade_and_range_and_options_apply() {
+    let map = Map::from_text(OPEN, 1.0).unwrap();
+    // Fading: decay 1 s.
+    let mut c = sound_cfg(2);
+    c.sound.decay_s = 1.0;
+    let place = [
+        (10.5, 15.5, 0.0),
+        (19.0, 19.0, 0.0),
+        (10.5, 5.5, 90.0),
+        (19.0, 3.0, 180.0),
+    ];
+    let mut m = scene(&c, &map, &place);
+    m.overrides[2] = Some(shoot_action());
+    m.step();
+    m.overrides[2] = Some(Action::IDLE);
+    sense_all(&mut m);
+    let first = sound_row(&m).0[1];
+    for _ in 0..30 {
+        m.step();
+    }
+    sense_all(&mut m);
+    let half = sound_row(&m).0[1];
+    assert!(
+        near(half, first - 0.5, 0.03),
+        "linear fade: {first} -> {half}"
+    );
+    for _ in 0..40 {
+        m.step();
+    }
+    sense_all(&mut m);
+    assert_eq!(sound_row(&m).0, [0.5, 0.0]);
+    // Range: 10 m away is out of an 8 m hearing range.
+    let mut c = sound_cfg(2);
+    c.sound.hearing_range_m = 8.0;
+    let mut m = scene(&c, &map, &place);
+    m.overrides[2] = Some(shoot_action());
+    m.step();
+    sense_all(&mut m);
+    assert_eq!(sound_row(&m).0, [0.5, 0.0]);
+    // hear_friendly = false: Blue 1's shot is ignored by Blue 0, Red 2's is heard.
+    let mut c = sound_cfg(2);
+    c.sound.hear_friendly = false;
+    let place = [
+        (10.5, 15.5, 0.0),
+        (10.5, 5.5, 90.0),
+        (19.0, 19.0, 180.0),
+        (19.0, 3.0, 180.0),
+    ];
+    let mut m = scene(&c, &map, &place);
+    m.overrides[1] = Some(shoot_action());
+    m.step();
+    sense_all(&mut m);
+    assert_eq!(sound_row(&m).0, [0.5, 0.0]);
+    m.overrides[1] = Some(Action::IDLE);
+    m.overrides[2] = Some(shoot_action());
+    m.step();
+    sense_all(&mut m);
+    assert!(sound_row(&m).0[1] > 0.0);
+    // Dead soldiers hear nothing.
+    let mut m = scene(&sound_cfg(2), &map, &place);
+    m.soldiers[0].alive = false;
+    m.soldiers[0].hp = 0.0;
+    m.overrides[2] = Some(shoot_action());
+    m.step();
+    assert!(m.soldiers[0].shots.iter().all(|s| s.loud == 0.0));
+}
+
+#[test]
+fn walls_muffle_sounds_and_blur_their_direction() {
+    let map = Map::from_text(OPEN, 1.0).unwrap();
+    // The listener (Blue 0) faces north at (16.5, 11.5); the shooter is 10 m to the west at (6.5, 11.5);
+    // the wall column x = 11 (rows 10..=12) lies between them: one wall tile.
+    let place = [
+        (16.5, 11.5, -90.0),
+        (19.0, 19.0, 0.0),
+        (6.5, 11.5, 0.0),
+        (19.0, 3.0, 180.0),
+    ];
+    let c = sound_cfg(2);
+    let mut m = scene(&c, &map, &place);
+    m.overrides[2] = Some(shoot_action());
+    m.step();
+    sense_all(&mut m);
+    let (s1, _, _) = sound_row(&m);
+    assert!(
+        near(s1[1], (1.0 - 10.0 / 60.0) * 0.5, 0.01),
+        "one wall tile halves the loudness: {s1:?}"
+    );
+    assert!(
+        near(s1[0], 0.25, 0.01),
+        "no noise configured: exact direction {s1:?}"
+    );
+    // Same distance without a wall (shooter 10 m west on an open row) is twice as loud.
+    let place_open = [
+        (16.5, 5.5, -90.0),
+        (19.0, 19.0, 0.0),
+        (6.5, 5.5, 0.0),
+        (19.0, 3.0, 180.0),
+    ];
+    let mut m = scene(&c, &map, &place_open);
+    m.overrides[2] = Some(shoot_action());
+    m.step();
+    sense_all(&mut m);
+    assert!(near(sound_row(&m).0[1], 1.0 - 10.0 / 60.0, 0.01));
+    // With direction noise the muffled bearing varies between matches (different seeds); open-air
+    // bearings stay exact.
+    let mut noisy = sound_cfg(2);
+    noisy.sound.wall_direction_noise_deg = 15.0;
+    let (mut muffled, mut clear) = (Vec::new(), Vec::new());
+    for seed in 0..40u64 {
+        for (places, out) in [(&place, &mut muffled), (&place_open, &mut clear)] {
+            let mut m = Match::new(
+                &noisy,
+                &map,
+                seed,
+                [Controller::External, Controller::External],
+            );
+            for (i, &(x, y, h)) in places.iter().enumerate() {
+                m.soldiers[i].pos = Vec2::new(x, y);
+                m.soldiers[i].heading = h.to_radians();
+            }
+            for o in m.overrides.iter_mut() {
+                *o = Some(Action::IDLE);
+            }
+            m.overrides[2] = Some(shoot_action());
+            m.step();
+            sense_all(&mut m);
+            out.push(sound_row(&m).0[0]);
+        }
+    }
+    assert!(clear.iter().all(|&b| near(b, 0.25, 0.005)), "{clear:?}");
+    let mean = muffled.iter().sum::<f32>() / 40.0;
+    let sd = (muffled.iter().map(|b| (b - mean).powi(2)).sum::<f32>() / 40.0).sqrt();
+    assert!(near(mean, 0.25, 0.03), "unbiased: {mean}");
+    assert!(
+        near(sd, 15.0 / 360.0, 0.015),
+        "sd {sd} should be about 15° / 360° = 0.042"
+    );
+}
+
+#[test]
+fn hit_direction_points_back_at_the_shooter() {
+    let map = Map::from_text(OPEN, 1.0).unwrap();
+    let c = sound_cfg(2);
+    // Red 2 shoots south from 10 m north of Blue 0, who faces east.
+    let place = [
+        (10.5, 15.5, 0.0),
+        (3.5, 18.5, 0.0),
+        (10.5, 5.5, 90.0),
+        (19.0, 3.0, 180.0),
+    ];
+    let mut m = scene(&c, &map, &place);
+    m.overrides[2] = Some(shoot_action());
+    let mut hit = false;
+    for _ in 0..4 {
+        m.step();
+        hit |= m.soldiers[0].was_hit;
+        if hit {
+            break;
+        }
+    }
+    assert!(hit, "the bullet reaches Blue 0");
+    sense_all(&mut m);
+    let (_, _, h) = sound_row(&m);
+    assert!(
+        near(h[0], 0.25, 0.01),
+        "the shot came from the north: {h:?}"
+    );
+    assert!(near(h[1], 1.0, 0.01));
+    // Not hit: centre bearing and zero strength.
+    let mut m = scene(&c, &map, &place);
+    sense_all(&mut m);
+    assert_eq!(sound_row(&m).2, [0.5, 0.0]);
+}
+
+#[test]
+fn sound_inputs_are_deterministic_and_off_by_default() {
+    let mut c = Config::default();
+    c.map.grid_size = 40;
+    c.sensors.mode = SensorMode::Hybrid;
+    c.sensors.extra.bearing = true;
+    c.sensors.extra.bearing_count = 2;
+    c.sensors.extra.sounds = true;
+    c.sensors.extra.hit_direction = true;
+    assert_eq!(Params::new(&c).n_inputs, 15 + 6 + 6 + 8 + 4 + 2 + 4);
+    assert!(
+        Params::new(&Config::default()).n_inputs == 25 && !Params::new(&Config::default()).sounds
+    );
+    let g = Genome::random(&c, genome_id(0, 0), 0, &mut Rng::new(12));
+    let p = Params::new(&c);
+    let map = generate(&c, 8);
+    let run = || {
+        let mut m = Match::new(
+            &c,
+            &map,
+            2,
+            [
+                ControllerSpec::Brain(&g).build(&c, &p, 2, 0),
+                ControllerSpec::Baseline.build(&c, &p, 2, 1),
+            ],
+        );
+        let mut rec = HashRecorder::default();
+        m.run_with(&mut rec);
+        rec.frame_hashes
+    };
+    assert_eq!(run(), run());
+    c.sound.hearing_range_m = -1.0;
+    assert!(c.validate().is_err());
+}
+
+fn sprint_action() -> Action {
+    Action {
+        forward: 1.0,
+        sprint: true,
+        ..Action::IDLE
+    }
+}
+
+#[test]
+fn sprinting_makes_footstep_noise_and_walking_does_not() {
+    let map = Map::from_text(OPEN, 1.0).unwrap();
+    // Blue 0 listens at (10.5, 15.5) facing east; Red 2 starts 10 m north and moves north (away).
+    let place = [
+        (10.5, 15.5, 0.0),
+        (19.0, 19.0, 0.0),
+        (10.5, 5.5, -90.0),
+        (19.0, 3.0, 180.0),
+    ];
+    let c = sound_cfg(2);
+    // Walking is silent.
+    let mut m = scene(&c, &map, &place);
+    m.overrides[2] = Some(Action {
+        forward: 1.0,
+        ..Action::IDLE
+    });
+    for _ in 0..30 {
+        m.step();
+    }
+    sense_all(&mut m);
+    assert_eq!(sound_row(&m).0, [0.5, 0.0]);
+    // Sprinting is heard: loudness = 0.6 x (1 - d / 30), direction toward the sprinter.
+    let mut m = scene(&c, &map, &place);
+    m.overrides[2] = Some(sprint_action());
+    for _ in 0..20 {
+        m.step();
+    }
+    sense_all(&mut m);
+    let (s1, _, _) = sound_row(&m);
+    assert!(near(s1[1], 0.6 * (1.0 - 10.1 / 30.0), 0.02), "{s1:?}");
+    assert!(near(s1[0], 0.25, 0.02), "{s1:?}");
+    // Silent running and a short footstep range both make it inaudible.
+    let mut quiet = sound_cfg(2);
+    quiet.sound.sprint_loudness = 0.0;
+    let mut m = scene(&quiet, &map, &place);
+    m.overrides[2] = Some(sprint_action());
+    for _ in 0..20 {
+        m.step();
+    }
+    sense_all(&mut m);
+    assert_eq!(sound_row(&m).0, [0.5, 0.0]);
+    let mut short = sound_cfg(2);
+    short.sound.sprint_range_m = 8.0;
+    let mut m = scene(&short, &map, &place);
+    m.overrides[2] = Some(sprint_action());
+    for _ in 0..20 {
+        m.step();
+    }
+    sense_all(&mut m);
+    assert_eq!(sound_row(&m).0, [0.5, 0.0]);
+}
+
+#[test]
+fn continuous_sprinting_keeps_refreshing_the_sound() {
+    let map = Map::from_text(OPEN, 1.0).unwrap();
+    let mut c = sound_cfg(2);
+    c.sound.decay_s = 1.0;
+    // Red 2 sprints south toward Blue 0 (louder each step), shooting nothing.
+    let place = [
+        (10.5, 17.5, 0.0),
+        (19.0, 19.0, 0.0),
+        (10.5, 5.5, 90.0),
+        (19.0, 3.0, 180.0),
+    ];
+    let mut m = scene(&c, &map, &place);
+    m.overrides[2] = Some(sprint_action());
+    for _ in 0..55 {
+        m.step();
+    }
+    sense_all(&mut m);
+    let still_heard = sound_row(&m).0[1];
+    assert!(
+        still_heard > 0.4,
+        "footsteps every 0.3 s keep the memory fresh past the 1 s fade: {still_heard}"
+    );
+    // Once it stops, the sound fades out.
+    m.overrides[2] = Some(Action::IDLE);
+    for _ in 0..80 {
+        m.step();
+    }
+    sense_all(&mut m);
+    assert_eq!(sound_row(&m).0, [0.5, 0.0]);
+}

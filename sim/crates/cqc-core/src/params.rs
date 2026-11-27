@@ -71,6 +71,22 @@ pub struct Params {
     pub bearing: bool,
     /// Targets per team type (enemies / friends) that get bearing inputs.
     pub bearing_count: usize,
+    /// Gunshot hearing inputs.
+    pub sounds: bool,
+    pub sound_slots: usize,
+    pub hit_direction: bool,
+    pub sound_range: f32,
+    pub sprint_loudness: f32,
+    pub sprint_range: f32,
+    pub sprint_interval: f32,
+    pub sound_decay_per_s: f32,
+    pub sound_wall_factor: f32,
+    /// Direction error (radians) per wall tile crossed.
+    pub sound_wall_noise: f32,
+    pub sound_merge: f32,
+    pub sound_hear_friendly: bool,
+    pub sound_min_audible: f32,
+    pub hit_decay_per_s: f32,
     /// Half the field of view, radians.
     pub fov_half: f32,
     pub rays: usize,
@@ -159,6 +175,8 @@ impl Params {
             + n_extra
             + 2 * thin.len()
             + if ex.bearing { 4 * ex.bearing_count } else { 0 }
+            + if ex.sounds { 2 * ex.sound_slots } else { 0 }
+            + if ex.hit_direction { 2 } else { 0 }
             + ex.memory;
         let n_outputs = BASE_OUTPUTS + ex.memory;
         Params {
@@ -212,6 +230,20 @@ impl Params {
             thin,
             bearing: ex.bearing,
             bearing_count: ex.bearing_count,
+            sounds: ex.sounds,
+            sound_slots: ex.sound_slots,
+            hit_direction: ex.hit_direction,
+            sound_range: cfg.sound.hearing_range_m as f32,
+            sprint_loudness: cfg.sound.sprint_loudness as f32,
+            sprint_range: cfg.sound.sprint_range_m as f32,
+            sprint_interval: cfg.sound.sprint_step_interval_s as f32,
+            sound_decay_per_s: 1.0 / cfg.sound.decay_s as f32,
+            sound_wall_factor: cfg.sound.wall_loudness_factor as f32,
+            sound_wall_noise: d2r(cfg.sound.wall_direction_noise_deg),
+            sound_merge: d2r(cfg.sound.merge_angle_deg),
+            sound_hear_friendly: cfg.sound.hear_friendly,
+            sound_min_audible: cfg.sound.min_audible as f32,
+            hit_decay_per_s: 1.0 / cfg.sound.hit_decay_s as f32,
             fov_half: fov / 2.0,
             rays,
             ray_angles,
@@ -309,6 +341,16 @@ impl Params {
                     v.push(format!("{who}{k}_near"));
                 }
             }
+        }
+        if self.sounds {
+            for k in 1..=self.sound_slots {
+                v.push(format!("sound{k}_bearing"));
+                v.push(format!("sound{k}_loud"));
+            }
+        }
+        if self.hit_direction {
+            v.push("hit_bearing".into());
+            v.push("hit_strength".into());
         }
         for i in 0..self.memory {
             v.push(format!("memory_in_{}", i + 1));

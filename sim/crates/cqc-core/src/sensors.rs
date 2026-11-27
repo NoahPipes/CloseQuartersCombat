@@ -5,7 +5,7 @@
 //! heard commands 1..3, then enabled optional inputs (9.7) and recurrent memory (11.4).
 
 use crate::config::{SensorMode, TeamHealthMode};
-use crate::geom::{ray_circle, Vec2};
+use crate::geom::{ray_circle, wrap_angle, Vec2};
 use crate::map::Map;
 use crate::match_runner::Match;
 use crate::params::Params;
@@ -261,6 +261,41 @@ pub fn sense_one(
             }
             b += 2 * n;
         }
+    }
+    // Gunshot hearing: direction (full circle) and loudness of the loudest remembered shots.
+    if p.sounds {
+        let n = p.sound_slots;
+        let mut slots = me.shots;
+        slots[..n].sort_by(|a, c| {
+            c.loud
+                .partial_cmp(&a.loud)
+                .unwrap_or(std::cmp::Ordering::Equal)
+        });
+        for (k, sm) in slots[..n].iter().enumerate() {
+            let (bear, loud) = if sm.loud > 0.0 {
+                (
+                    (0.5 + wrap_angle(sm.angle - me.heading) / std::f32::consts::TAU)
+                        .clamp(0.0, 1.0),
+                    sm.loud.min(1.0),
+                )
+            } else {
+                (0.5, 0.0)
+            };
+            row[b + 2 * k] = bear;
+            row[b + 2 * k + 1] = loud;
+        }
+        b += 2 * n;
+    }
+    if p.hit_direction {
+        if me.hit_strength > 0.0 {
+            row[b] = (0.5 + wrap_angle(me.hit_angle - me.heading) / std::f32::consts::TAU)
+                .clamp(0.0, 1.0);
+            row[b + 1] = me.hit_strength.min(1.0);
+        } else {
+            row[b] = 0.5;
+            row[b + 1] = 0.0;
+        }
+        b += 2;
     }
     row[b..b + p.memory].copy_from_slice(memory);
     seen

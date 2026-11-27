@@ -3,6 +3,13 @@
 use crate::action::Action;
 use crate::geom::Vec2;
 
+/// A remembered gunshot: world direction toward the source and current loudness.
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+pub struct ShotMem {
+    pub angle: f32,
+    pub loud: f32,
+}
+
 /// Per-soldier statistics (SOL-07).
 #[derive(Debug, Clone, Copy, Default, PartialEq)]
 pub struct SoldierStats {
@@ -50,6 +57,14 @@ pub struct Soldier {
     pub heard: [f32; 3],
     /// Optional "damage taken" sensor signal (spikes to 1, decays).
     pub damage_signal: f32,
+    /// Remembered gunshots (up to 4 slots; `gunshot_slots` of them are sensed).
+    pub shots: [ShotMem; 4],
+    /// World direction toward whoever fired the last bullet that hit this soldier, and its
+    /// fading strength.
+    pub hit_angle: f32,
+    pub hit_strength: f32,
+    /// Time until the next footstep sound while sprinting.
+    pub step_timer: f32,
     pub dry_fire_cooldown: f32,
     /// Action held between brain decisions.
     pub last_action: Action,
@@ -85,6 +100,10 @@ impl Soldier {
             comm_cooldown: 0.0,
             heard: [0.0; 3],
             damage_signal: 0.0,
+            shots: [ShotMem::default(); 4],
+            hit_angle: 0.0,
+            hit_strength: 0.0,
+            step_timer: 0.0,
             dry_fire_cooldown: 0.0,
             last_action: Action::IDLE,
             enemy_in_view: false,
@@ -93,6 +112,28 @@ impl Soldier {
             sent_command: false,
             killer: None,
             stats: SoldierStats::default(),
+        }
+    }
+
+    /// Remember a heard gunshot in one of `slots` memory slots: merge with a slot that points the
+    /// same way (keeping the louder), otherwise replace the weakest slot if this one is louder.
+    pub fn hear_shot(&mut self, angle: f32, loud: f32, merge: f32, slots: usize) {
+        for s in self.shots[..slots].iter_mut() {
+            if s.loud > 0.0 && crate::geom::wrap_angle(s.angle - angle).abs() < merge {
+                if loud >= s.loud {
+                    *s = ShotMem { angle, loud };
+                }
+                return;
+            }
+        }
+        let mut w = 0;
+        for k in 1..slots {
+            if self.shots[k].loud < self.shots[w].loud {
+                w = k;
+            }
+        }
+        if loud > self.shots[w].loud {
+            self.shots[w] = ShotMem { angle, loud };
         }
     }
 

@@ -87,3 +87,22 @@ default fitness weights, red hit puffs with a "reduce gore" toggle).
   `quick_test` config, the golden replay and the bundled human-play champion stay on the spec's sector
   inputs (the champion's network has a fixed input size). Genomes trained with one sensor setup cannot be
   used with another.
+* **Sound inputs (not in the spec; optional, off by default).** `sensors.extra.sounds` gives every soldier the
+  direction and loudness of the `sound_slots` (1..=4, default 2) loudest recent sounds, 2 inputs each
+  (`soundK_bearing`, `soundK_loud`); `sensors.extra.hit_direction` adds the direction (and a fading
+  strength) of the last bullet that hit the soldier (`hit_bearing`, `hit_strength`). Parameters are in `[sound]`.
+  - **Sources:** every gunshot (loudness 1 at the shooter, falling linearly to 0 at `hearing_range_m` = 60 m)
+    and, while a soldier is sprinting and actually moving, a footstep sound every `sprint_step_interval_s`
+    = 0.3 s at `sprint_loudness` = 0.6 of a gunshot out to `sprint_range_m` = 30 m (set it to 0 for silent
+    running). Walking is silent. Nobody hears their own sounds.
+  - **Teammates are heard too** (`hear_friendly = true`): a soldier cannot tell friend from foe by ear.
+  - **Walls:** sound travels in a straight line. Each wall tile on that line multiplies the loudness by
+    `wall_loudness_factor` = 0.5 and adds Gaussian direction error with standard deviation
+    `wall_direction_noise_deg` = 10° per tile (capped at about 86°). This is a simplification: real sound
+    bends around obstacles, so a muffled shot's direction is blurred, not redirected through the gap.
+  - **Memory:** a heard sound is stored as a world direction (so the bearing stays right as the soldier turns)
+    and fades linearly over `decay_s` = 1.5 s. Sounds from roughly the same direction (within 20°) share a
+    slot, keeping the louder; otherwise a sound replaces the quietest slot if it is louder.
+  - **Encoding:** bearing covers the full circle, 0.5 + angle / 2π (0.5 is straight ahead, 0 and 1 are
+    directly behind). An empty slot reads bearing 0.5, loudness 0.
+  - The names were first called "gunshots" in a development version; the config key is `sounds`.

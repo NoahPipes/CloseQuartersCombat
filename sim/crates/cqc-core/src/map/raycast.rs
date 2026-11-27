@@ -103,6 +103,52 @@ impl Map {
         }
     }
 
+    /// Number of wall tiles the straight segment from `a` to `b` passes through (grid traversal).
+    /// Used for sound: each wall tile between shooter and listener muffles the shot.
+    pub fn wall_tiles_between(&self, a: Vec2, b: Vec2) -> u32 {
+        let d = b - a;
+        let len = d.length();
+        if len <= 0.0 {
+            return 0;
+        }
+        let dir = d * (1.0 / len);
+        let inv = 1.0 / self.tile_size;
+        let (ox, oy) = (a.x * inv, a.y * inv);
+        let (mut ix, mut iy) = (ox.floor() as i32, oy.floor() as i32);
+        let max_t = len * inv;
+        let (step_x, mut t_max_x, t_delta_x) = if dir.x > 0.0 {
+            (1, (ix as f32 + 1.0 - ox) / dir.x, 1.0 / dir.x)
+        } else if dir.x < 0.0 {
+            (-1, (ox - ix as f32) / -dir.x, -1.0 / dir.x)
+        } else {
+            (0, f32::INFINITY, f32::INFINITY)
+        };
+        let (step_y, mut t_max_y, t_delta_y) = if dir.y > 0.0 {
+            (1, (iy as f32 + 1.0 - oy) / dir.y, 1.0 / dir.y)
+        } else if dir.y < 0.0 {
+            (-1, (oy - iy as f32) / -dir.y, -1.0 / dir.y)
+        } else {
+            (0, f32::INFINITY, f32::INFINITY)
+        };
+        let mut walls = u32::from(self.is_wall_i(ix, iy));
+        loop {
+            let t;
+            if t_max_x < t_max_y {
+                t = t_max_x;
+                ix += step_x;
+                t_max_x += t_delta_x;
+            } else {
+                t = t_max_y;
+                iy += step_y;
+                t_max_y += t_delta_y;
+            }
+            if t > max_t {
+                return walls;
+            }
+            walls += u32::from(self.is_wall_i(ix, iy));
+        }
+    }
+
     /// Distance to the first wall along the ray, or `max_dist` if none within range.
     #[inline]
     pub fn wall_distance(&self, origin: Vec2, dir: Vec2, max_dist: f32) -> f32 {
@@ -203,6 +249,40 @@ mod tests {
         m.set(5, 5, WALL);
         assert!(!m.line_of_sight(Vec2::new(1.5, 5.5), Vec2::new(8.5, 5.5)));
         assert!(m.line_of_sight(Vec2::new(1.5, 2.5), Vec2::new(8.5, 2.5)));
+    }
+
+    #[test]
+    fn counts_wall_tiles_between_points() {
+        let mut m = open(12);
+        for x in 5..8 {
+            m.set(x, 5, WALL);
+        }
+        m.set(9, 5, WALL);
+        let a = Vec2::new(2.5, 5.5);
+        assert_eq!(m.wall_tiles_between(a, Vec2::new(4.5, 5.5)), 0);
+        assert_eq!(
+            m.wall_tiles_between(a, Vec2::new(6.5, 5.5)),
+            2,
+            "ends inside the third tile"
+        );
+        assert_eq!(m.wall_tiles_between(a, Vec2::new(10.5, 5.5)), 4);
+        assert_eq!(
+            m.wall_tiles_between(Vec2::new(10.5, 5.5), a),
+            4,
+            "symmetric"
+        );
+        assert_eq!(
+            m.wall_tiles_between(Vec2::new(2.5, 2.5), Vec2::new(2.5, 8.5)),
+            0
+        );
+        assert_eq!(m.wall_tiles_between(a, a), 0);
+        // A diagonal line through one block.
+        let mut m = open(12);
+        m.set(5, 5, WALL);
+        assert_eq!(
+            m.wall_tiles_between(Vec2::new(3.5, 3.6), Vec2::new(7.5, 7.4)),
+            1
+        );
     }
 
     #[test]
