@@ -15,7 +15,7 @@ checkpoint_every_minutes = 5
 keep_checkpoints = 5
 
 [map]
-grid_size = 100              # stage 1: small arena so soldiers meet and learn to shoot
+grid_size = 30              # stage 1: small arena so soldiers meet and learn to shoot
 tile_size_m = 1.0
 wall_density_min = 0.12
 wall_density_max = 0.20
@@ -26,10 +26,10 @@ forbid_spawn_los = true
 max_attempts = 2000
 
 [match]
-soldiers_per_team = 50
+soldiers_per_team = 100
 tick_rate_hz = 60
 brain_interval_ticks = 4
-max_duration_s = 500          # 0 = 3 s per arena metre (90 s for 30 m)
+max_duration_s = 2000          # 0 = 3 s per arena metre (90 s for 30 m)
 
 [sensors]
 mode = "hybrid"             # sectors (no blind gaps) + thin rays for precise aim; or "sectors" / "rays"
