@@ -66,6 +66,8 @@ pub struct Match<'a> {
     /// Recurrent memory per soldier (`p.memory` values each), fed back as inputs (SPEC 11.4).
     pub memory: Vec<f32>,
     desired: Vec<Vec2>,
+    move_start: Vec<Vec2>,
+    move_flags: Vec<bool>,
     /// Bullets in flight, in creation order (pre-allocated pool, BUL-06).
     pub bullets: Vec<Bullet>,
     next_bullet_id: u16,
@@ -181,6 +183,8 @@ impl<'a> Match<'a> {
             actions: vec![Action::IDLE; n],
             overrides: vec![None; n],
             desired: vec![Vec2::ZERO; n],
+            move_start: vec![Vec2::ZERO; n],
+            move_flags: vec![false; n],
             p,
             map,
             soldiers,
@@ -601,7 +605,7 @@ impl<'a> Match<'a> {
             (s.pos, s.team, s.id)
         };
         let r2 = self.p.hearing_radius * self.p.hearing_radius;
-        let mut mask = 0u32;
+        let mut mask: crate::event::HeardMask = [0; 4];
         for j in 0..self.soldiers.len() {
             if j == speaker {
                 continue;
@@ -614,7 +618,7 @@ impl<'a> Match<'a> {
                 continue;
             }
             self.soldiers[j].heard[(command - 1) as usize] = 1.0;
-            mask |= 1 << j;
+            crate::event::mask_set(&mut mask, j);
         }
         let s = &mut self.soldiers[speaker];
         s.comm_cooldown = self.p.comm_cooldown;
@@ -812,7 +816,14 @@ impl<'a> Match<'a> {
                 Vec2::ZERO
             };
         }
-        physics::move_soldiers(&mut self.soldiers, &self.desired, self.map, &self.p);
+        physics::move_soldiers(
+            &mut self.soldiers,
+            &self.desired,
+            self.map,
+            &self.p,
+            &mut self.move_start,
+            &mut self.move_flags,
+        );
     }
 
     fn end_check(&mut self) {

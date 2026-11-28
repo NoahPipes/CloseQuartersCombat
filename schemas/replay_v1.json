@@ -36,6 +36,8 @@
     "Command": 6,
     "MatchEnd": 2
   },
+  "command_event_note": "Command payload_len is 2 + max(4, ceil(soldiers / 8)); the table above is the minimum",
+  "max_soldiers": 254,
   "end_reasons": { "elimination": 0, "timeout_count": 1, "timeout_hp": 2, "draw": 3 },
   "wall_faces": { "N": 0, "E": 1, "S": 2, "W": 3 },
   "draw_winner": 255

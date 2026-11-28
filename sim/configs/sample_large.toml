@@ -1,0 +1,12 @@
+# Configuration for the large-army golden sample replay (schemas/sample_large.cqr): 40 soldiers per
+# team, so voice-command "heard by" lists contain soldier ids beyond 31. Shared by the simulator and
+# visualizer tests; changing this file changes the sample.
+[run]
+name = "sample_large"
+
+[map]
+grid_size = 40
+
+[match]
+soldiers_per_team = 40
+max_duration_s = 8

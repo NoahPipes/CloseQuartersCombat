@@ -210,3 +210,15 @@ Commands are run from `sim/` unless noted.
 | Sound inputs: gunshots and sprint footsteps, with wall muffling | Done | `sensors.extra.sounds`, `[sound]`; tests `gunshots_give_direction_and_loudness...`, `two_sources_fill_two_slots...`, `heard_shots_fade...`, `walls_muffle_gunshots_and_blur_their_direction`, `sprinting_makes_footstep_noise...`, `continuous_sprinting_keeps_refreshing_the_sound`, `counts_wall_tiles_between_points` |
 | Hit direction input | Done | `sensors.extra.hit_direction`; test `hit_direction_points_back_at_the_shooter` |
 | Zero allocation and determinism with sound inputs | Done | `alloc.rs`, `sound_inputs_are_deterministic_and_off_by_default` |
+
+## Large armies (owner request)
+
+| Item | Status | Evidence |
+|----|--------|----------|
+| Up to 127 soldiers per team | Done | `config_accepts_up_to_127_per_team`; `two_hundred_soldiers_keep_the_physics_invariants_and_all_of_them_move` (the old 64-slot buffers would have skipped soldiers 64+) |
+| Spawns never overlap, 10-soldier layout unchanged | Done | `spawns_never_overlap_for_any_army_size...` |
+| Voice commands heard by ids beyond 31 | Done | `commands_are_heard_by_teammates_with_ids_beyond_32`; replay round trip `large_replay_round_trips_with_wide_heard_by_lists` |
+| Replay format stays version 1, old sample byte-identical | Done | `golden_sample_is_byte_for_byte_stable`; new `schemas/sample_large.cqr` (80 soldiers) with byte-for-byte and summary tests on both sides |
+| Determinism and brain transfer at 100 v 100 | Done | `large_matches_are_deterministic_and_brains_trained_small_transfer` |
+| Visualizer | Done | compact team panels, cone/ring declutter; unit tests `parser_large.test.ts`, e2e `large.spec.ts`; a 16 MB, 15,224-frame 100 v 100 replay loads in about 0.3 s |
+| Performance | Measured | 100 v 100 on 100 x 100: about 2,300 ticks/s per core (18,000-tick match in about 8 s) with nobody dying |

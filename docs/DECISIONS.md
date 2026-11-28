@@ -106,3 +106,15 @@ default fitness weights, red hit puffs with a "reduce gore" toggle).
   - **Encoding:** bearing covers the full circle, 0.5 + angle / 2π (0.5 is straight ahead, 0 and 1 are
     directly behind). An empty slot reads bearing 0.5, loudness 0.
   - The names were first called "gunshots" in a development version; the config key is `sounds`.
+* **Armies of up to 127 soldiers per team (owner request).** The original spec fixed teams at 10 and the code
+  limited them to 16. Changes: the replay Command event's heard-by field became a variable-length bitmask
+  (format version unchanged; identical bytes for up to 32 soldiers); fixed 64-slot movement buffers (which
+  would silently have skipped soldiers beyond slot 64) became per-match scratch buffers; the voice-command
+  mask became a 256-bit set; spawns use several columns when one column cannot hold the team 1.25 body
+  widths apart, and the spawn jitter shrinks so neighbours never start overlapping. Ten-soldier matches are
+  unchanged to the byte. Brains trained on smaller fights run unchanged because no network input depends on
+  the team size (team average health is normalized by the team size). Cost: roughly quadratic in the number
+  of soldiers; a 300 s match with 100 per team takes about 8 s of one core (nobody dying, the worst case).
+  In the visualizer, teams larger than 20 get a compact grid of health cells instead of one row per
+  soldier, vision cones default to the selected soldier only, and hearing rings show only for the selected
+  soldier.

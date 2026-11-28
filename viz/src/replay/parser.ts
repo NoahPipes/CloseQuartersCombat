@@ -158,6 +158,17 @@ export function decodeFrame(b: Uint8Array, dv: DataView, i: number, r: Replay, f
   return i;
 }
 
+/** Soldier ids in a heard-by bitmask of `bytes` bytes (bit k of byte i = soldier 8 i + k). */
+function heardIds(dv: DataView, offset: number, bytes: number): number[] {
+  const ids: number[] = [];
+  for (let b = 0; b < bytes; b++) {
+    const v = dv.getUint8(offset + b);
+    if (v === 0) continue;
+    for (let k = 0; k < 8; k++) if (v & (1 << k)) ids.push(b * 8 + k);
+  }
+  return ids;
+}
+
 function decodeEvent(code: number, len: number, dv: DataView, i: number, unit: number): ReplayEvent {
   const u8 = (o: number) => dv.getUint8(i + o);
   const u16 = (o: number) => dv.getUint16(i + o, true);
@@ -190,7 +201,7 @@ function decodeEvent(code: number, len: number, dv: DataView, i: number, unit: n
     case 8:
       return { type: 'DryFire', soldier: u8(0) };
     case 9:
-      return { type: 'Command', soldier: u8(0), command: u8(1), heard_by: dv.getUint32(i + 2, true) };
+      return { type: 'Command', soldier: u8(0), command: u8(1), heard_by: heardIds(dv, i + 2, len - 2) };
     case 10:
       return { type: 'MatchEnd', winner: u8(0), reason: u8(1) };
     default:

@@ -1,0 +1,30 @@
+# Example for single-use matches with big armies (up to 127 soldiers per team):
+#   cqc-sim match --a best.json --b best.json --config configs/large_army_example.toml \
+#       --seed 3 --no-debug --replay big.cqr
+# Brains trained on smaller fights work unchanged as long as the sensor and network settings below
+# match the ones they were trained with (copy them from the training run's config.toml).
+# Armies need room: 100 per team fit down a 100 m spawn edge about 1 m apart; on smaller arenas
+# they start in several columns across the spawn zone.
+
+[run]
+name = "large_army"
+
+[map]
+grid_size = 100
+
+[match]
+soldiers_per_team = 100
+max_duration_s = 0          # 0 = 3 s per arena metre (300 s here)
+
+[sensors]
+mode = "hybrid"
+thin_rays = 3
+thin_spacing_deg = 4.0
+
+[sensors.extra]
+memory = 4
+bearing = true
+bearing_count = 2
+
+[replay]
+debug_channel = false       # sensor inputs of 200 soldiers make replays very large

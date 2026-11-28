@@ -57,6 +57,8 @@ pub struct ReplayRecorder {
     frames: u32,
     unit_m: f32,
     moving_threshold: f32,
+    /// Length of the Command event's heard-by bitmask: ceil(soldiers / 8), at least 4.
+    heard_bytes: usize,
 }
 
 impl ReplayRecorder {
@@ -125,6 +127,7 @@ impl ReplayRecorder {
             frames: 0,
             unit_m,
             moving_threshold: p.moving_threshold,
+            heard_bytes: p.n_total.div_ceil(8).max(4),
         }
     }
 
@@ -138,7 +141,12 @@ impl ReplayRecorder {
     fn event(&mut self, e: &Event) {
         let code = e.code();
         self.body.push(code);
-        self.body.push(PAYLOAD_BYTES[code as usize]);
+        let len = if code == codes::COMMAND {
+            2 + self.heard_bytes
+        } else {
+            PAYLOAD_BYTES[code as usize] as usize
+        };
+        self.body.push(len as u8);
         let start = self.body.len();
         match *e {
             Event::ShotFired {
@@ -198,14 +206,14 @@ impl ReplayRecorder {
                 heard_by,
             } => {
                 self.body.extend_from_slice(&[soldier, command]);
-                self.body.extend_from_slice(&heard_by.to_le_bytes());
+                for i in 0..self.heard_bytes {
+                    // Little-endian bytes of the 256-bit set: bit k of byte i = soldier 8 i + k.
+                    self.body.push((heard_by[i / 8] >> (8 * (i % 8))) as u8);
+                }
             }
             Event::MatchEnd { winner, reason } => self.body.extend_from_slice(&[winner, reason]),
         }
-        debug_assert_eq!(
-            self.body.len() - start,
-            PAYLOAD_BYTES[code as usize] as usize
-        );
+        debug_assert_eq!(self.body.len() - start, len);
     }
 
     /// The static header (no result or statistics yet), for live streaming.

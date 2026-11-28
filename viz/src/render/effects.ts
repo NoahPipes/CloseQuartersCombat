@@ -37,6 +37,7 @@ export interface Bubble {
 }
 
 export interface Ring {
+  soldier: number;
   t0: number;
   x: number;
   y: number;
@@ -234,8 +235,8 @@ export class Effects {
         this.bubbles = this.bubbles.filter((b) => b.soldier !== e.soldier);
         this.bubbles.push({ t0: t, soldier: e.soldier, command: e.command });
         const [x, y] = this.soldierPos(f, e.soldier);
-        this.rings.push({ t0: t, x, y, radius: this.replay.header.comms.hearing_radius_m, command: e.command });
-        for (let s = 0; s < this.replay.soldierCount; s++) if (e.heard_by & (1 << s)) this.heardTime[s] = t;
+        this.rings.push({ soldier: e.soldier, t0: t, x, y, radius: this.replay.header.comms.hearing_radius_m, command: e.command });
+        for (const s of e.heard_by) this.heardTime[s] = t;
         break;
       }
       default:

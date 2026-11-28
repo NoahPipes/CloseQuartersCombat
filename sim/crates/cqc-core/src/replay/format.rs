@@ -27,7 +27,10 @@ pub mod codes {
     pub const MATCH_END: u8 = 10;
 }
 
-/// Payload length per event code (index = code).
+/// Payload length per event code (index = code). The Command event (code 9) is variable length:
+/// soldier u8, command u8, then a heard-by bitmask of `payload_len - 2` bytes (at least 4, so
+/// matches of up to 32 soldiers are byte-identical to the original format); bit k of byte i is
+/// soldier 8 i + k. The table holds the minimum.
 pub const PAYLOAD_BYTES: [u8; 11] = [0, 9, 7, 10, 2, 3, 3, 2, 1, 6, 2];
 
 pub const EVENT_NAMES: [&str; 11] = [

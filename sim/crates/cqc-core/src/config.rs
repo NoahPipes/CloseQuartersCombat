@@ -793,10 +793,11 @@ impl Config {
         if n == 0 {
             e.push("match.soldiers_per_team must be at least 1".into());
         }
-        if 2 * n > 32 {
-            e.push(
-                "match.soldiers_per_team must be <= 16 (replay heard_by mask is 32 bits)".into(),
-            );
+        if 2 * n > crate::event::MAX_SOLDIERS {
+            e.push(format!(
+                "match.soldiers_per_team must be <= {} (soldier ids are one byte in replays)",
+                crate::event::MAX_SOLDIERS / 2
+            ));
         }
         if self.match_.tick_rate_hz == 0 || self.match_.brain_interval_ticks == 0 {
             e.push("match.tick_rate_hz and brain_interval_ticks must be positive".into());
@@ -1035,7 +1036,9 @@ mod tests {
     #[test]
     fn invalid_values_are_reported() {
         assert!(Config::from_toml_str("[sensors]\nrays_per_set = 4\n").is_err());
-        assert!(Config::from_toml_str("[match]\nsoldiers_per_team = 20\n").is_err());
+        assert!(Config::from_toml_str("[match]\nsoldiers_per_team = 20\n").is_ok());
+        assert!(Config::from_toml_str("[match]\nsoldiers_per_team = 100\n").is_ok());
+        assert!(Config::from_toml_str("[match]\nsoldiers_per_team = 128\n").is_err());
         assert!(Config::from_toml_str("[soldier]\nradius_m = 0.6\n").is_err());
     }
 

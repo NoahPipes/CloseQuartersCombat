@@ -158,7 +158,15 @@ pub fn clamp_to_interior(pos: &mut Vec2, r: f32, map: &Map) {
 
 /// Move all living soldiers by their desired velocities with sub-stepping and collision
 /// resolution (SPEC 6.4). `desired[i]` is the desired velocity of soldier i.
-pub fn move_soldiers(soldiers: &mut [Soldier], desired: &[Vec2], map: &Map, p: &Params) {
+/// `start` and `moved` are scratch buffers with one entry per soldier (no allocation per tick).
+pub fn move_soldiers(
+    soldiers: &mut [Soldier],
+    desired: &[Vec2],
+    map: &Map,
+    p: &Params,
+    start: &mut [Vec2],
+    moved: &mut [bool],
+) {
     let dt = p.dt;
     let mut max_d = 0.0f32;
     for (s, v) in soldiers.iter().zip(desired) {
@@ -168,12 +176,10 @@ pub fn move_soldiers(soldiers: &mut [Soldier], desired: &[Vec2], map: &Map, p: &
     }
     let steps = ((max_d / p.max_substep).ceil() as usize).max(1);
     let inv_steps = 1.0 / steps as f32;
-    let n = soldiers.len().min(64);
-    let mut start = [Vec2::ZERO; 64];
+    let n = soldiers.len();
     for i in 0..n {
         start[i] = soldiers[i].pos;
     }
-    let mut moved = [false; 64];
     for _ in 0..steps {
         for (s, v) in soldiers.iter_mut().zip(desired) {
             if s.alive {
@@ -308,7 +314,7 @@ mod tests {
         let mut ss = vec![soldier(Vec2::new(9.5, 5.0), std::f32::consts::FRAC_PI_4)];
         for _ in 0..120 {
             let v = desired_velocity(&ss[0], &act(1.0, 0.0, false), &p);
-            move_soldiers(&mut ss, &[v], &m, &p);
+            move_soldiers(&mut ss, &[v], &m, &p, &mut [Vec2::ZERO; 1], &mut [false; 1]);
         }
         assert!((ss[0].pos.x - 9.75).abs() < 1e-4, "{:?}", ss[0].pos);
         assert!(ss[0].pos.y > 6.0);
@@ -331,7 +337,14 @@ mod tests {
             soldier(Vec2::new(5.2, 5.0), 0.0),
         ];
         ss[1].id = 1;
-        move_soldiers(&mut ss, &[Vec2::ZERO, Vec2::ZERO], &m, &p);
+        move_soldiers(
+            &mut ss,
+            &[Vec2::ZERO, Vec2::ZERO],
+            &m,
+            &p,
+            &mut [Vec2::ZERO; 2],
+            &mut [false; 2],
+        );
         assert!(((ss[1].pos - ss[0].pos).length() - 0.5).abs() < 1e-4);
         // Dead soldiers do not collide.
         let mut ss = vec![
@@ -339,7 +352,14 @@ mod tests {
             soldier(Vec2::new(5.2, 5.0), 0.0),
         ];
         ss[1].alive = false;
-        move_soldiers(&mut ss, &[Vec2::ZERO, Vec2::ZERO], &m, &p);
+        move_soldiers(
+            &mut ss,
+            &[Vec2::ZERO, Vec2::ZERO],
+            &m,
+            &p,
+            &mut [Vec2::ZERO; 2],
+            &mut [false; 2],
+        );
         assert_eq!(ss[1].pos, Vec2::new(5.2, 5.0));
     }
 }

@@ -264,8 +264,8 @@ fn hearing_radius_decay_and_team_filter() {
         cqc_core::event::Event::Command {
             soldier: 0,
             command: 2,
-            heard_by: 0b10
-        }
+            heard_by
+        } if cqc_core::event::mask_ids(heard_by) == vec![1u8]
     )));
     // Cooldown: an immediate second command is not sent.
     m.step();

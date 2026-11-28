@@ -234,3 +234,77 @@ fn match_command_and_replay_info() {
         .unwrap();
     assert!(!bad.status.success());
 }
+
+#[test]
+fn large_army_golden_sample_is_byte_for_byte_stable_and_has_wide_heard_by_lists() {
+    let tmp = std::env::temp_dir().join(format!("cqc-golden-large-{}.cqr", std::process::id()));
+    let out = Command::new(env!("CARGO_BIN_EXE_cqc-sim"))
+        .current_dir(root().join("sim"))
+        .args([
+            "match",
+            "--a",
+            "random-genome:5",
+            "--b",
+            "baseline",
+            "--seed",
+            "5",
+            "--config",
+            "configs/sample_large.toml",
+            "--replay",
+        ])
+        .arg(&tmp)
+        .args([
+            "--created-utc",
+            "2026-11-26T00:00:00Z",
+            "--run-name",
+            "sample_large",
+        ])
+        .output()
+        .unwrap();
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let fresh = std::fs::read(&tmp).unwrap();
+    let golden = std::fs::read(root().join("schemas/sample_large.cqr")).unwrap();
+    assert!(fresh == golden, "schemas/sample_large.cqr differs from a fresh recording; run scripts/make_sample_replay.sh if intended");
+    assert!(
+        std::fs::read(root().join("viz/public/replays/sample_large.cqr")).unwrap() == golden,
+        "viz copy is stale"
+    );
+    let r = parse(&golden).unwrap();
+    assert_eq!(r.header["soldiers_per_team"], 40);
+    assert_eq!(r.frames[0].soldiers.len(), 80);
+    let widest = r
+        .frames
+        .iter()
+        .flat_map(|f| f.events.iter())
+        .filter_map(|e| match e {
+            ReplayEvent::Command { heard_by, .. } => heard_by.iter().max().copied(),
+            _ => None,
+        })
+        .max()
+        .expect("commands were sent");
+    assert!(
+        widest >= 32,
+        "some listener has an id beyond 31 (max {widest})"
+    );
+    // Summary matches the checked-in one.
+    let sum = std::env::temp_dir().join(format!("cqc-large-summary-{}.json", std::process::id()));
+    let out = Command::new(env!("CARGO_BIN_EXE_cqc-sim"))
+        .arg("replay-to-json")
+        .arg(root().join("schemas/sample_large.cqr"))
+        .arg("--summary")
+        .arg("--out")
+        .arg(&sum)
+        .output()
+        .unwrap();
+    assert!(out.status.success());
+    let a: serde_json::Value = serde_json::from_slice(&std::fs::read(&sum).unwrap()).unwrap();
+    let b: serde_json::Value = serde_json::from_slice(
+        &std::fs::read(root().join("schemas/sample_large.summary.json")).unwrap(),
+    )
+    .unwrap();
+    assert_eq!(a, b);
+}

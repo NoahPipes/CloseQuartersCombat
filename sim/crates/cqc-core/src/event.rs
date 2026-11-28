@@ -2,6 +2,30 @@
 
 use crate::geom::Vec2;
 
+/// Most soldiers in a match (both teams): soldier ids are one byte in replays and 255 is kept free.
+pub const MAX_SOLDIERS: usize = 254;
+
+/// Bit set of soldier ids (bit i = soldier i), enough for [`MAX_SOLDIERS`].
+pub type HeardMask = [u64; 4];
+
+#[inline]
+pub fn mask_set(m: &mut HeardMask, i: usize) {
+    m[i >> 6] |= 1u64 << (i & 63);
+}
+
+#[inline]
+pub fn mask_has(m: &HeardMask, i: usize) -> bool {
+    m[i >> 6] >> (i & 63) & 1 != 0
+}
+
+/// Ids in the set, ascending.
+pub fn mask_ids(m: &HeardMask) -> Vec<u8> {
+    (0..256usize)
+        .filter(|&i| mask_has(m, i))
+        .map(|i| i as u8)
+        .collect()
+}
+
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum Event {
     ShotFired {
@@ -45,7 +69,7 @@ pub enum Event {
     Command {
         soldier: u8,
         command: u8,
-        heard_by: u32,
+        heard_by: HeardMask,
     },
     /// winner 255 = draw.
     MatchEnd {

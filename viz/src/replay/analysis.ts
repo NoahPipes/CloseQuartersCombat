@@ -12,7 +12,7 @@ export interface CommandInfo {
   frame: number;
   soldier: number;
   command: number;
-  heardBy: number;
+  heardBy: number[];
 }
 
 export interface Analysis {

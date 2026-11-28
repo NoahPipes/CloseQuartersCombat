@@ -252,6 +252,8 @@ pub struct SpawnSpec {
     pub per_team: usize,
     pub depth: usize,
     pub jitter: f32,
+    /// Soldier radius, used to space large armies.
+    pub radius: f32,
 }
 
 impl SpawnSpec {
@@ -260,8 +262,19 @@ impl SpawnSpec {
             per_team: cfg.match_.soldiers_per_team,
             depth: cfg.map.spawn_depth,
             jitter: cfg.map.spawn_jitter_m as f32,
+            radius: cfg.soldier.radius_m as f32,
         }
     }
+}
+
+/// Spawn layout for `count` soldiers per team: (columns, rows). One column when they fit with
+/// room to spare (the original layout), otherwise more columns across the spawn zone.
+fn spawn_layout(map: &Map, spec: &SpawnSpec) -> (usize, usize) {
+    let interior = (map.n - 2) as f32 * map.tile_size;
+    let min_gap = 2.5 * spec.radius.max(0.0);
+    let per_col = ((interior / min_gap.max(1e-3)).floor() as usize).max(1);
+    let cols = spec.per_team.div_ceil(per_col).max(1);
+    (cols, spec.per_team.div_ceil(cols).max(1))
 }
 
 /// Nominal (un-jittered) spawn positions per team, SPEC 5.6.
@@ -284,10 +297,18 @@ pub fn nominal_spawns_spec(map: &Map, spec: &SpawnSpec) -> [Vec<Vec2>; 2] {
         return [pick(&st[0]), pick(&st[1])];
     }
     let depth = spec.depth as f32;
-    let x = (1.0 + depth * 0.5) * t;
     let interior = (map.n - 2) as f32;
+    let (cols, rows) = spawn_layout(map, spec);
     let blue: Vec<Vec2> = (0..count)
-        .map(|i| Vec2::new(x, t * (1.0 + (i as f32 + 0.5) * interior / count as f32)))
+        .map(|i| {
+            let (col, row) = (i % cols, i / cols);
+            let x = if cols == 1 {
+                (1.0 + depth * 0.5) * t
+            } else {
+                (1.0 + (col as f32 + 0.5) * depth / cols as f32) * t
+            };
+            Vec2::new(x, t * (1.0 + (row as f32 + 0.5) * interior / rows as f32))
+        })
         .collect();
     let red = blue.iter().map(|&p| map.mirror_point(p)).collect();
     [blue, red]
@@ -302,7 +323,12 @@ pub fn spawn_positions(map: &Map, cfg: &Config, rng: &mut Rng) -> (Vec<Vec2>, Ve
 pub fn spawn_positions_spec(map: &Map, spec: &SpawnSpec, rng: &mut Rng) -> (Vec<Vec2>, Vec<f32>) {
     let nominal = nominal_spawns_spec(map, spec);
     let count = spec.per_team;
-    let jitter = spec.jitter;
+    // Packed armies leave little room between neighbours: shrink the jitter so spawns never overlap.
+    let (_, rows) = spawn_layout(map, spec);
+    let spacing = (map.n - 2) as f32 * map.tile_size / rows as f32;
+    let jitter = spec
+        .jitter
+        .min(((spacing - 2.1 * spec.radius) * 0.5).max(0.0));
     let mut pos = Vec::with_capacity(count * 2);
     let mut head = Vec::with_capacity(count * 2);
     let mut dys = Vec::with_capacity(count);

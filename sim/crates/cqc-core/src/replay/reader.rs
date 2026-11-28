@@ -64,7 +64,8 @@ pub enum ReplayEvent {
     Command {
         soldier: u8,
         command: u8,
-        heard_by: u32,
+        /// Ids of the teammates who heard the command.
+        heard_by: Vec<u8>,
     },
     MatchEnd {
         winner: u8,
@@ -190,7 +191,13 @@ fn decode_event(code: u8, p: &[u8], unit: f32) -> ReplayEvent {
         codes::COMMAND => ReplayEvent::Command {
             soldier: p[0],
             command: p[1],
-            heard_by: u32::from_le_bytes([p[2], p[3], p[4], p[5]]),
+            heard_by: (2..p.len())
+                .flat_map(|i| {
+                    (0..8)
+                        .filter(move |k| p[i] >> k & 1 != 0)
+                        .map(move |k| ((i - 2) * 8 + k) as u8)
+                })
+                .collect(),
         },
         codes::MATCH_END => ReplayEvent::MatchEnd {
             winner: p[0],

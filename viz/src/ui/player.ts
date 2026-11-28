@@ -7,7 +7,7 @@ import { palette } from '../render/palette';
 import { PixiRenderer } from '../render/stage';
 import { saveSettings, type Settings } from '../settings';
 import { h } from './dom';
-import { Inspector, KillFeed, summaryHtml, TeamPanel, TimelineGraph } from './hud';
+import { COMPACT_TEAM_SIZE, Inspector, KillFeed, summaryHtml, TeamPanel, TimelineGraph } from './hud';
 
 /** Audio hooks (implemented in audio/engine.ts). */
 export interface AudioSink {
@@ -148,6 +148,7 @@ export class PlayerView {
   async start(): Promise<void> {
     try {
       this.pixi = await PixiRenderer.create(this.canvas, this.stageHost, this.replay, this.settings);
+      if (this.replay.soldierCount / 2 > COMPACT_TEAM_SIZE) this.pixi.coneCap = 'selected';
       this.pixi.onEvent = (e, f) => this.audio?.onEvent(e, f, this.replay, this.playback.speed, this.cameraInfo());
     } catch (err) {
       console.warn('WebGL renderer unavailable, using the 2D canvas fallback', err);
@@ -177,6 +178,7 @@ export class PlayerView {
     const cones = h('select', {}, ...['off', 'selected', 'all'].map((v) => h('option', { value: v }, v)));
     cones.value = s.cones;
     cones.addEventListener('change', () => {
+      if (this.pixi) this.pixi.coneCap = null;
       s.cones = cones.value as Settings['cones'];
       this.applySettings();
     });
@@ -359,6 +361,7 @@ export class PlayerView {
         break;
       case 'v':
       case 'V':
+        if (this.pixi) this.pixi.coneCap = null;
         this.settings.cones = this.settings.cones === 'off' ? 'selected' : this.settings.cones === 'selected' ? 'all' : 'off';
         this.applySettings();
         break;

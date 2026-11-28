@@ -34,6 +34,8 @@ export class PixiRenderer {
   selected = -1;
   hover = -1;
   follow = false;
+  /** For big armies: show cones only for the selected soldier unless the user asks for all. */
+  coneCap: "selected" | null = null;
   /** Called for every event crossed during forward playback (audio, HUD). */
   onEvent: FrameListener | null = null;
   private world = new Container();
@@ -250,9 +252,10 @@ export class PixiRenderer {
     const st = this.settings;
     const n = r.soldierCount;
     const fov = ((r.header.sensors?.fov_deg ?? 120) * Math.PI) / 180;
-    if (st.cones !== 'off') {
+    const coneMode = this.coneCap === 'selected' && st.cones === 'all' ? 'selected' : st.cones;
+    if (coneMode !== 'off') {
       for (let s = 0; s < n; s++) {
-        if (st.cones === 'selected' && s !== this.selected) continue;
+        if (coneMode === 'selected' && s !== this.selected) continue;
         if (!(r.flags[frame * n + s] & FLAG.alive)) continue;
         const p = soldierAt(r, s, pos, this.pose);
         const rad = st.coneRadiusM;
@@ -473,7 +476,9 @@ export class PixiRenderer {
     const ef = this.effects;
     const n = r.soldierCount;
     // Hearing rings (world radius, drawn in screen space).
+    const big = n / 2 > 20;
     for (const ring of ef.rings) {
+      if (big && ring.soldier !== this.selected) continue; // too cluttered with hundreds of speakers
       const age = now - ring.t0;
       const t = age / 0.6;
       const [sx, sy] = cam.toScreen(ring.x, ring.y);
@@ -486,14 +491,15 @@ export class PixiRenderer {
       const age = now - b.t0;
       const sc = Math.min(1, age / 0.12);
       const pop = sc < 1 ? sc : 1 + 0.08 * Math.max(0, 1 - (age - 0.12) / 0.15);
-      const w = 22 * pop;
-      const h = 20 * pop;
+      const bs = big ? 0.6 : 1;
+      const w = 22 * pop * bs;
+      const h = 20 * pop * bs;
       const by = sy - 18 - Math.max(8, cam.scale * 0.4) - h;
       const alpha = age > 0.8 ? (1 - age) / 0.2 : 1;
       const c = COMMAND_COLORS[b.command - 1] ?? 0xffffff;
       g.roundRect(sx - w / 2, by, w, h, 6 * pop).fill({ color: c, alpha }).stroke({ width: 1.5, color: 0x111111, alpha });
       g.poly([sx - 4 * pop, by + h - 1, sx + 4 * pop, by + h - 1, sx, by + h + 6 * pop]).fill({ color: c, alpha });
-      const t = this.text(String(b.command), sx, by + h / 2, 13, '#111111', alpha, 0);
+      const t = this.text(String(b.command), sx, by + h / 2, big ? 9 : 13, '#111111', alpha, 0);
       t.scale.set(pop);
     }
     // Floating damage numbers and "click" texts.

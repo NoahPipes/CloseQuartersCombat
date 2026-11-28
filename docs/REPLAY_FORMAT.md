@@ -73,3 +73,17 @@ frame τ, until its BulletHitWall / BulletHitSoldier / BulletExpired event.
   { "file": "g000500_best_vs_second.cqr", "generation": 500, "kind": "best_vs_second",
     "teams": ["g500-0007", "g500-0031"], "winner": 0, "duration_s": 45.5, "size_bytes": 612344 } ] }
 ```
+
+## Large armies (up to 127 soldiers per team)
+
+Soldier ids are one byte, so a match can have up to 254 soldiers (127 per team; id 255 is never a soldier).
+The **Command** event's heard-by field grew from a fixed `u32` to a bitmask whose length is
+`payload_len - 2` bytes: `max(4, ceil(soldiers / 8))`. Bit `k` of byte `i` is soldier `8 i + k`. For matches
+of up to 32 soldiers the payload is the same 6 bytes as before, so existing replays and readers are
+unaffected (the golden `sample.cqr` is byte-identical); readers of larger matches must read `payload_len`.
+`debug_count` is a `u8`, which holds up to 254 records per frame.
+
+Large matches make large files: each frame carries 12 bytes per soldier, so 100 v 100 is about 2.4 KB per
+frame (a 250-second match is about 37 MB raw, 16 MB gzipped). Use `cqc-sim match --no-debug` (or leave
+`replay.debug_channel = false`) because the debug channel adds every soldier's sensor inputs and brain
+outputs on every decision tick.

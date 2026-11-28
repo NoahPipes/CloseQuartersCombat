@@ -72,7 +72,7 @@ export type ReplayEvent =
   | { type: 'ReloadStart'; soldier: number; duration_ms: number }
   | { type: 'ReloadEnd'; soldier: number; mag: number }
   | { type: 'DryFire'; soldier: number }
-  | { type: 'Command'; soldier: number; command: number; heard_by: number }
+  | { type: 'Command'; soldier: number; command: number; /** Ids of the teammates who heard it. */ heard_by: number[] }
   | { type: 'MatchEnd'; winner: number; reason: number }
   | { type: 'Unknown'; code: number; len: number };
 

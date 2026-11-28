@@ -65,7 +65,7 @@ the other half by the chosen symmetry, then validated (connected, no pinch point
 
 | Setting | Default | Meaning |
 |---|---|---|
-| `soldiers_per_team` | `10` | Soldiers on each team (1 to 16). |
+| `soldiers_per_team` | `10` | Soldiers on each team (1 to 127). Trained brains work with any team size as long as the sensor settings match. Large armies spawn in several columns across the spawn zone when one column is too crowded. |
 | `tick_rate_hz` | `60` | Physics steps per second. |
 | `brain_interval_ticks` | `4` | The brain decides every N ticks (4 = 15 decisions per second). Between decisions the last movement, turn, sprint and shoot actions are held; reload and voice commands only trigger on decision ticks. |
 | `max_duration_s` | `0.0` | Match time limit in simulated seconds. 0 = derive from the arena: `duration_s_per_arena_m x arena side`. A positive number fixes it. |

@@ -8,9 +8,15 @@ import { COMMAND_CSS } from '../render/palette';
 import type { FeedEntry } from '../render/effects';
 import { h } from './dom';
 
+/** Teams larger than this show a compact grid of health cells instead of one row per soldier. */
+export const COMPACT_TEAM_SIZE = 20;
+
 export class TeamPanel {
   el: HTMLElement;
   private rows: { row: HTMLElement; hp: HTMLElement; ammo: HTMLElement; status: HTMLElement }[] = [];
+  private cells: HTMLElement[] = [];
+  private compact: boolean;
+  private tally: HTMLElement | null = null;
 
   constructor(
     private r: Replay,
@@ -21,6 +27,19 @@ export class TeamPanel {
     const half = r.soldierCount / 2;
     const info = r.header.teams[team];
     this.el = h('div', { class: `team-panel team${team}` }, h('div', { class: 'team-name', style: `color:${color}` }, `${info?.name ?? (team ? 'Red' : 'Blue')}`, h('small', {}, ` ${info?.genome_id ?? info?.controller ?? ''}`)));
+    this.compact = half > COMPACT_TEAM_SIZE;
+    if (this.compact) {
+      this.tally = h('div', { class: 'tally' });
+      const grid = h('div', { class: 'cells' });
+      for (let i = 0; i < half; i++) {
+        const cell = h('div', { class: 'cell', title: soldierLabel(team * half + i, half) });
+        cell.addEventListener('click', () => onSelect(team * half + i));
+        this.cells.push(cell);
+        grid.append(cell);
+      }
+      this.el.append(this.tally, grid);
+      return;
+    }
     for (let i = 0; i < half; i++) {
       const s = team * half + i;
       const hp = h('div', { class: 'hpbar' });
@@ -37,6 +56,25 @@ export class TeamPanel {
     const r = this.r;
     const half = r.soldierCount / 2;
     const maxHp = r.header.max_hp ?? 100;
+    if (this.compact) {
+      let alive = 0;
+      let hpSum = 0;
+      for (let i = 0; i < half; i++) {
+        const s = this.team * half + i;
+        const k = frame * r.soldierCount + s;
+        const up = (r.flags[k] & FLAG.alive) !== 0;
+        const pct = (100 * r.hp[k]) / maxHp;
+        if (up) {
+          alive++;
+          hpSum += pct;
+        }
+        const cell = this.cells[i];
+        cell.style.background = up ? (pct > 60 ? '#3cb371' : pct > 30 ? '#e0b020' : '#d64545') : 'rgba(127,127,127,0.25)';
+        cell.classList.toggle('selected', s === selected);
+      }
+      if (this.tally) this.tally.textContent = `${alive}/${half} alive, mean HP ${alive ? Math.round(hpSum / alive) : 0}%`;
+      return;
+    }
     for (let i = 0; i < half; i++) {
       const s = this.team * half + i;
       const k = frame * r.soldierCount + s;
@@ -144,7 +182,7 @@ export class Inspector {
       b.classList.toggle('neg', v < 0);
     });
     const sent = this.a.commands.filter((c) => c.frame <= frame && c.soldier === soldier).slice(-5);
-    const heard = this.a.commands.filter((c) => c.frame <= frame && c.heardBy & (1 << soldier)).slice(-5);
+    const heard = this.a.commands.filter((c) => c.frame <= frame && c.heardBy.includes(soldier)).slice(-5);
     const fmt = (c: { frame: number; command: number }) => `<span style="color:${COMMAND_CSS[c.command - 1]}">${c.command}</span>@${formatClock(c.frame, r.header.tick_rate)}`;
     this.cmds.innerHTML = `sent: ${sent.map(fmt).join(' ') || '–'}<br>heard: ${heard.map(fmt).join(' ') || '–'}`;
   }

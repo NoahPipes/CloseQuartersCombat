@@ -102,6 +102,8 @@ in `viz/public/play/`.
 
 Sensor options (`sensors.mode` = `rays`, `sectors` or `hybrid`; `sensors.extra.bearing` with `bearing_count`) are described in `docs/DECISIONS.md` and compared in `docs/EXPERIMENTS.md`.
 
+Matches with up to 127 soldiers per team work (see `sim/configs/large_army_example.toml`); brains trained on smaller fights run unchanged.
+
 Every number in the simulation is a config key (`cqc-sim validate-config` prints them all).
 
 ## Tests
