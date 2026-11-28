@@ -164,6 +164,17 @@ All default to off except `memory`.
 | `sounds` | `false` | 2 x slots | Direction (full circle) and loudness of the loudest recent sounds. See `[sound]`. |
 | `sound_slots` | `2` | | How many sounds are tracked (1 to 4). |
 | `hit_direction` | `false` | 2 | Direction toward whoever fired the last bullet that hit this soldier, and how recent. |
+| `role` | `false` | 1 | The soldier's fixed slot in the team line (0 to 1), so one shared brain can behave differently per soldier. |
+| `nav` | `false` | 2 | Compass bearing (full circle) and remaining distance along the shortest walkable route to the enemy side, computed around walls. At the goal it falls back to the straight direction. |
+| `nav_lookahead_tiles` | `4` | | How many tiles ahead along the route the compass aims (smooths corners). 1 to 50. |
+| `enemy_motion` | `false` | 2 | For the nearest visible enemy: how much it faces me (0 to 1) and its sideways speed relative to my line to it (0.5 = none). 0.5 / 0.5 when nobody is visible. |
+| `last_seen` | `false` | 3 | Bearing, closeness and recency of the last enemy sighting; persists after the enemy leaves view and fades. |
+| `last_seen_decay_s` | `8.0` | | Seconds for the recency to fade to 0. |
+| `command_source` | `false` | 2 | Bearing toward, and closeness of, the teammate whose command was heard last (fades with the command). |
+| `margin` | `false` | 2 | Alive-count and total-HP difference versus the enemy team from my side (0.5 = even, above = ahead). |
+| `rear_walls` | `false` | n | Wall closeness along the extra rays at `rear_wall_angles_deg`, relative to heading. |
+| `rear_wall_angles_deg` | `[-160, -100, 100, 160]` | | Angles of those rays (1 to 8 of them). |
+| `own_state` | `false` | 2 | Own speed (fraction of sprint speed) and recoil spread (fraction of the maximum). |
 | `memory` | `4` | k | Recurrent memory: this many extra network outputs are fed back as inputs on the next decision, per soldier. 0 = a plain feed-forward network. |
 
 ## `[comms]`: voice commands

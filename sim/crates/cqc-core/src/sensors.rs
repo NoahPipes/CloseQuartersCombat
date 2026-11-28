@@ -8,6 +8,7 @@ use crate::config::{SensorMode, TeamHealthMode};
 use crate::geom::{ray_circle, wrap_angle, Vec2};
 use crate::map::Map;
 use crate::match_runner::Match;
+use crate::nav::{NavField, UNREACHABLE};
 use crate::params::Params;
 use crate::soldier::Soldier;
 
@@ -31,12 +32,19 @@ pub fn sense_all(m: &mut Match) {
             continue;
         }
         let mem = &m.memory[i * m.p.memory..(i + 1) * m.p.memory];
-        let seen = sense_one(&m.p, m.map, &m.soldiers, i, tick, mem, row);
+        let nav = m.nav.as_ref().map(|n| &n[m.soldiers[i].team as usize]);
+        let (seen, nearest) = sense_one(&m.p, m.map, &m.soldiers, i, tick, mem, nav, row);
         m.soldiers[i].enemy_in_view = seen;
+        if let Some(pos) = nearest {
+            m.soldiers[i].last_seen = pos;
+            m.soldiers[i].last_seen_tick = tick;
+        }
     }
 }
 
-/// Fill `row` for soldier `i`. Returns whether any enemy is visible.
+/// Fill `row` for soldier `i`. Returns whether any enemy is visible, and the position of the
+/// nearest visible enemy when it was computed (for the last-seen memory).
+#[allow(clippy::too_many_arguments)]
 pub fn sense_one(
     p: &Params,
     map: &Map,
@@ -44,8 +52,9 @@ pub fn sense_one(
     i: usize,
     tick: u32,
     memory: &[f32],
+    nav: Option<&NavField>,
     row: &mut [f32],
-) -> bool {
+) -> (bool, Option<Vec2>) {
     let me = &soldiers[i];
     let r = p.rays;
     let range = p.sensor_range;
@@ -164,6 +173,7 @@ pub fn sense_one(
     row[b] = (me.hp / p.max_hp).clamp(0.0, 1.0);
     let (mut sum, mut alive) = (0.0f32, 0usize);
     let mut enemies_alive = 0usize;
+    let mut enemy_hp = 0.0f32;
     for o in soldiers {
         if o.team == me.team {
             if o.alive {
@@ -172,6 +182,7 @@ pub fn sense_one(
             }
         } else if o.alive {
             enemies_alive += 1;
+            enemy_hp += o.hp.max(0.0);
         }
     }
     row[b + 1] = match p.team_health_mode {
@@ -215,6 +226,20 @@ pub fn sense_one(
         row[b] = me.damage_signal;
         b += 1;
     }
+    // Closest visible enemies (shared by the bearing, enemy-motion and last-seen inputs).
+    let want_en = if p.bearing {
+        p.bearing_count
+    } else if p.enemy_motion || p.last_seen {
+        1
+    } else {
+        0
+    };
+    let mut en = [(0.0f32, 0.0f32, 0usize); MAX_BEARING];
+    let en_found = if want_en > 0 {
+        nearest_visible(p, map, soldiers, i, true, sh, ch, &mut en[..want_en])
+    } else {
+        0
+    };
     // Hybrid thin rays: nearest enemy and friend along a few narrow rays around the centre.
     if !p.thin.is_empty() {
         let nt = p.thin.len();
@@ -244,11 +269,16 @@ pub fn sense_one(
     if p.bearing {
         let n = p.bearing_count;
         for want_enemy in [true, false] {
-            let mut top = [(0.0f32, 0.0f32); MAX_BEARING];
-            let found = nearest_visible(p, map, soldiers, i, want_enemy, sh, ch, &mut top[..n]);
+            let mut friends = [(0.0f32, 0.0f32, 0usize); MAX_BEARING];
+            let (top, found) = if want_enemy {
+                (&en, en_found)
+            } else {
+                let f = nearest_visible(p, map, soldiers, i, false, sh, ch, &mut friends[..n]);
+                (&friends, f)
+            };
             for k in 0..n {
                 let (bear, near) = if k < found {
-                    let (surface, angle) = top[k];
+                    let (surface, angle, _) = top[k];
                     (
                         (0.5 + 0.5 * angle / p.fov_half).clamp(0.0, 1.0),
                         closeness(Some(surface), range),
@@ -297,8 +327,114 @@ pub fn sense_one(
         }
         b += 2;
     }
+    // ---- tactical inputs (all optional, see SensorExtra) ----
+    let tau = std::f32::consts::TAU;
+    let full_circle =
+        |world_angle: f32| (0.5 + wrap_angle(world_angle - me.heading) / tau).clamp(0.0, 1.0);
+    if p.role {
+        // Static slot in the team's line, 0 (first) to 1 (last).
+        row[b] = if p.n_team > 1 {
+            (i % p.n_team) as f32 / (p.n_team - 1) as f32
+        } else {
+            0.5
+        };
+        b += 1;
+    }
+    if p.nav {
+        let fallback = Vec2::new(if me.team == 0 { 1.0 } else { -1.0 }, 0.0);
+        let (bear, dist) = match nav {
+            Some(f) => {
+                let (dir, d) = f.direction(me.pos, p.nav_lookahead, fallback);
+                let remaining = if d == UNREACHABLE {
+                    1.0
+                } else {
+                    (d as f32 / (2.0 * map.n as f32)).min(1.0)
+                };
+                (full_circle(crate::math::atan2(dir.y, dir.x)), remaining)
+            }
+            None => (0.5, 0.0),
+        };
+        row[b] = bear;
+        row[b + 1] = dist;
+        b += 2;
+    }
+    if p.enemy_motion {
+        let (facing, sideways) = if en_found > 0 {
+            let e = &soldiers[en[0].2];
+            let to_me = (me.pos - e.pos).normalized();
+            let line = (e.pos - me.pos).normalized();
+            (
+                0.5 * (1.0 + e.fwd.dot(to_me)),
+                0.5 + 0.5 * (line.cross(e.vel) / p.sprint_speed).clamp(-1.0, 1.0),
+            )
+        } else {
+            (0.5, 0.5)
+        };
+        row[b] = facing;
+        row[b + 1] = sideways;
+        b += 2;
+    }
+    if p.last_seen {
+        let known = if en_found > 0 {
+            Some((soldiers[en[0].2].pos, 0.0f32))
+        } else if me.last_seen_tick != u32::MAX {
+            Some((me.last_seen, tick.saturating_sub(me.last_seen_tick) as f32))
+        } else {
+            None
+        };
+        let (bear, near, recent) = match known {
+            Some((pos, age)) => {
+                let rel = pos - me.pos;
+                (
+                    full_circle(crate::math::atan2(rel.y, rel.x)),
+                    closeness(Some(rel.length()), range),
+                    (1.0 - age / p.last_seen_decay_ticks).clamp(0.0, 1.0),
+                )
+            }
+            None => (0.5, 0.0, 0.0),
+        };
+        row[b] = bear;
+        row[b + 1] = near;
+        row[b + 2] = recent;
+        b += 3;
+    }
+    if p.command_source {
+        let strength = me.heard[0].max(me.heard[1]).max(me.heard[2]);
+        let (bear, near) = if strength > 0.0 {
+            let rel = me.command_src - me.pos;
+            (
+                full_circle(crate::math::atan2(rel.y, rel.x)),
+                (1.0 - rel.length() / p.hearing_radius).clamp(0.0, 1.0) * strength,
+            )
+        } else {
+            (0.5, 0.0)
+        };
+        row[b] = bear;
+        row[b + 1] = near;
+        b += 2;
+    }
+    if p.margin {
+        let team = p.n_team as f32;
+        row[b] = (0.5 + 0.5 * (alive as f32 - enemies_alive as f32) / team).clamp(0.0, 1.0);
+        row[b + 1] = (0.5 + 0.5 * (sum - enemy_hp) / (p.max_hp * team)).clamp(0.0, 1.0);
+        b += 2;
+    }
+    for (k, &(rc, rs)) in p.rear_rays.iter().enumerate() {
+        let dir = Vec2::new(ch * rc - sh * rs, sh * rc + ch * rs);
+        row[b + k] = closeness(map.raycast(me.pos, dir, range).map(|h| h.t), range);
+    }
+    b += p.rear_rays.len();
+    if p.own_state {
+        row[b] = (me.vel.length() / p.sprint_speed).clamp(0.0, 1.0);
+        row[b + 1] = if p.recoil_max > 0.0 {
+            (me.recoil_bloom / p.recoil_max).clamp(0.0, 1.0)
+        } else {
+            0.0
+        };
+        b += 2;
+    }
     row[b..b + p.memory].copy_from_slice(memory);
-    seen
+    (seen, (en_found > 0).then(|| soldiers[en[0].2].pos))
 }
 
 /// Most targets a bearing block can hold (`sensors.extra.bearing_count` is validated to 1..=4).
@@ -306,7 +442,7 @@ const MAX_BEARING: usize = 4;
 
 /// The closest enemies (or friends) inside the field of view and range with a clear line of
 /// sight, nearest first. Fills `out` with (surface distance, signed bearing in radians, positive
-/// = clockwise/right) and returns how many were found (at most `out.len()`).
+/// = clockwise/right, soldier index) and returns how many were found (at most `out.len()`).
 #[allow(clippy::too_many_arguments)]
 fn nearest_visible(
     p: &Params,
@@ -316,7 +452,7 @@ fn nearest_visible(
     enemy: bool,
     sh: f32,
     ch: f32,
-    out: &mut [(f32, f32)],
+    out: &mut [(f32, f32, usize)],
 ) -> usize {
     let me = &soldiers[i];
     let cap = out.len();
@@ -350,7 +486,7 @@ fn nearest_visible(
             out[pos] = out[pos - 1];
             pos -= 1;
         }
-        out[pos] = (surface, angle);
+        out[pos] = (surface, angle, j);
     }
     len
 }

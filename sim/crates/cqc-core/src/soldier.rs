@@ -63,6 +63,12 @@ pub struct Soldier {
     /// fading strength.
     pub hit_angle: f32,
     pub hit_strength: f32,
+    /// Where an enemy was last seen (world position) and the tick of that sighting
+    /// (`u32::MAX` = never).
+    pub last_seen: Vec2,
+    pub last_seen_tick: u32,
+    /// World position of whoever sent the last voice command this soldier heard.
+    pub command_src: Vec2,
     /// Time until the next footstep sound while sprinting.
     pub step_timer: f32,
     pub dry_fire_cooldown: f32,
@@ -103,6 +109,9 @@ impl Soldier {
             shots: [ShotMem::default(); 4],
             hit_angle: 0.0,
             hit_strength: 0.0,
+            last_seen: Vec2::ZERO,
+            last_seen_tick: u32::MAX,
+            command_src: Vec2::ZERO,
             step_timer: 0.0,
             dry_fire_cooldown: 0.0,
             last_action: Action::IDLE,

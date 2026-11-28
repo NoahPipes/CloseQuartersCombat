@@ -118,3 +118,14 @@ default fitness weights, red hit puffs with a "reduce gore" toggle).
   In the visualizer, teams larger than 20 get a compact grid of health cells instead of one row per
   soldier, vision cones default to the selected soldier only, and hearing rings show only for the selected
   soldier.
+
+* **Tactical inputs and a [32, 32] network (owner request).** New optional inputs, all off in code defaults and
+  on in the training configs: `role`, `nav`, `enemy_motion`, `last_seen`, `command_source`, `margin`,
+  `rear_walls`, `own_state` (plus the existing `time_left`). `nav` uses a breadth-first distance field built
+  once per match and per team (goal = the enemy spawn columns, or the enemy spawn tiles on hand-made maps),
+  with a downhill pointer per tile and no corner cutting; it is the only input that "knows" the map, so it
+  gives the brain a route around walls without it having to learn mazes. Every input is in [0, 1]. The
+  training configs use `hidden = [32, 32]`. Changing inputs or hidden sizes changes the genome size, so old
+  checkpoints and champions are incompatible: start a fresh run folder. `quick_test.toml` and the code
+  defaults keep the old layout so the bundled human-play champion still loads. With larger networks a
+  mutation rate near 0.05 may work better than the default.
