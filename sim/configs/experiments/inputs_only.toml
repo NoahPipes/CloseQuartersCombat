@@ -1,0 +1,45 @@
+# Round 3: every tactical input on; inputs_only uses hidden = [16]. Compare against hybrid_bearing.
+[run]
+name = "exp_inputs_only"
+seed = 12345
+time_budget = "1h"
+checkpoint_every_minutes = 2
+
+[map]
+grid_size = 30
+
+[match]
+soldiers_per_team = 10
+
+[ga]
+population = 20
+rounds = 3
+hof_matches = 2
+baseline_matches = 4
+hof_every = 10
+benchmark_every = 5
+benchmark_matches = 20
+max_generations = 300
+champion_every = 25
+
+[replay]
+every = 0
+
+[sensors]
+mode = "hybrid"
+
+[sensors.extra]
+bearing = true
+bearing_count = 2
+time_left = true
+role = true
+nav = true
+enemy_motion = true
+last_seen = true
+command_source = true
+margin = true
+rear_walls = true
+own_state = true
+
+[network]
+hidden = [16]
