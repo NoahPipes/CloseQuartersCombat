@@ -89,6 +89,10 @@ A match ends early when one team is eliminated (both eliminated on the same tick
 | `wounded_slowdown` | `false` | If true, soldiers below the threshold move slower. |
 | `wounded_threshold_hp` | `30.0` | HP below which the slowdown applies. |
 | `wounded_speed_factor` | `0.7` | Speed multiplier when wounded. |
+| `stamina` | `false` | Limit sprinting with a stamina bar. It drains while sprinting and refills otherwise. |
+| `stamina_sprint_s` | `4.0` | Seconds of continuous sprint from a full bar to empty. |
+| `stamina_regen_s` | `12.0` | Seconds to refill an empty bar while not sprinting. |
+| `stamina_resume` | `0.25` | After running dry, sprinting stays blocked until the bar is back to this fraction. With the defaults a soldier who always wants to sprint sprints about 25% of the time. |
 
 Combined forward and strafe movement is scaled so it never exceeds the speed of the dominant direction.
 
@@ -175,6 +179,7 @@ All default to off except `memory`.
 | `rear_walls` | `false` | n | Wall closeness along the extra rays at `rear_wall_angles_deg`, relative to heading. |
 | `rear_wall_angles_deg` | `[-160, -100, 100, 160]` | | Angles of those rays (1 to 8 of them). |
 | `own_state` | `false` | 2 | Own speed (fraction of sprint speed) and recoil spread (fraction of the maximum). |
+| `stamina` | `false` | 1 | Remaining sprint stamina (0 to 1). Only useful with `soldier.stamina = true`. |
 | `memory` | `4` | k | Recurrent memory: this many extra network outputs are fed back as inputs on the next decision, per soldier. 0 = a plain feed-forward network. |
 
 ## `[comms]`: voice commands
@@ -289,6 +294,7 @@ matches that generation. Every term is logged separately as `terms_mean` and `te
 | `survivor_on_win` | `5.0` | Per surviving soldier, only when the team won. |
 | `win_speed_bonus` | `20.0` | When winning, this times (1 - end time / time limit). Rewards decisive wins. |
 | `no_target_shot` | `0.0` | Per shot fired while no enemy was visible at the last sensing. Negative values (for example -0.5) discourage spraying. |
+| `wall_contact` | `0.0` | Per second a soldier spends pressed against a wall (summed over the team; use a negative value such as -0.1). Logged as the `wall_contact` term. |
 
 ## `[baseline]`: the scripted bot
 

@@ -29,6 +29,8 @@ pub struct SoldierStats {
     pub commands_sent: [u32; 3],
     pub reloads: u32,
     pub dry_fires: u32,
+    /// Movement ticks spent pressed against a wall.
+    pub wall_ticks: u32,
 }
 
 #[derive(Debug, Clone)]
@@ -53,6 +55,12 @@ pub struct Soldier {
     /// Extra spread in radians.
     pub recoil_bloom: f32,
     pub sprinting: bool,
+    /// Sprint stamina, 1 = full (only used with `soldier.stamina`).
+    pub stamina: f32,
+    /// Ran out of stamina and not yet recovered: sprinting is blocked.
+    pub winded: bool,
+    /// Was pushed out of a wall during the last movement step.
+    pub wall_touch: bool,
     pub comm_cooldown: f32,
     pub heard: [f32; 3],
     /// Optional "damage taken" sensor signal (spikes to 1, decays).
@@ -103,6 +111,9 @@ impl Soldier {
             shot_cooldown: 0.0,
             recoil_bloom: 0.0,
             sprinting: false,
+            stamina: 1.0,
+            winded: false,
+            wall_touch: false,
             comm_cooldown: 0.0,
             heard: [0.0; 3],
             damage_signal: 0.0,

@@ -117,6 +117,8 @@ pub struct TeamStats {
     pub shots: u32,
     pub shots_no_target: u32,
     pub hits: u32,
+    /// Seconds soldiers of the team spent pressed against walls (summed over soldiers).
+    pub wall_contact_s: f32,
     pub accuracy: f32,
     pub survivors: u32,
     pub remaining_hp: f32,
@@ -356,8 +358,9 @@ impl<'a> Match<'a> {
                 self.actions[i].command = 0;
             }
         }
+        let p = &self.p;
         for (s, a) in self.soldiers.iter_mut().zip(self.actions.iter()) {
-            s.sprinting = s.alive && a.sprint && a.forward > 0.0;
+            s.sprinting = s.alive && a.sprint && a.forward > 0.0 && !(p.stamina && s.winded);
         }
     }
 
@@ -366,6 +369,19 @@ impl<'a> Match<'a> {
         for s in self.soldiers.iter_mut() {
             if !s.alive {
                 continue;
+            }
+            if self.p.stamina {
+                if s.sprinting {
+                    s.stamina = (s.stamina - self.p.stamina_drain * dt).max(0.0);
+                    if s.stamina <= 0.0 {
+                        s.winded = true;
+                    }
+                } else {
+                    s.stamina = (s.stamina + self.p.stamina_regen * dt).min(1.0);
+                    if s.winded && s.stamina >= self.p.stamina_resume {
+                        s.winded = false;
+                    }
+                }
             }
             s.shot_cooldown = (s.shot_cooldown - dt).max(0.0);
             s.comm_cooldown = (s.comm_cooldown - dt).max(0.0);
@@ -784,6 +800,7 @@ impl<'a> Match<'a> {
                 t.shots += st.shots;
                 t.shots_no_target += st.shots_no_target;
                 t.hits += st.hits;
+                t.wall_contact_s += st.wall_ticks as f32 * self.p.dt;
                 t.reloads += st.reloads;
                 for k in 0..3 {
                     t.commands[k] += st.commands_sent[k];
@@ -837,6 +854,11 @@ impl<'a> Match<'a> {
             &mut self.move_start,
             &mut self.move_flags,
         );
+        for s in self.soldiers.iter_mut() {
+            if s.alive && s.wall_touch {
+                s.stats.wall_ticks += 1;
+            }
+        }
     }
 
     fn end_check(&mut self) {

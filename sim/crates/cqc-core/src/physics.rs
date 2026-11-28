@@ -8,7 +8,7 @@ use crate::soldier::Soldier;
 
 /// Desired velocity from an action in the soldier's local frame (SPEC 6.3).
 pub fn desired_velocity(s: &Soldier, a: &Action, p: &Params) -> Vec2 {
-    let sprint = a.sprint && a.forward > 0.0;
+    let sprint = a.sprint && a.forward > 0.0 && !(p.stamina && s.winded);
     let (vf, max_f) = if a.forward > 0.0 {
         let sp = if sprint { p.sprint_speed } else { p.walk_speed };
         (a.forward * sp, sp)
@@ -169,6 +169,9 @@ pub fn move_soldiers(
 ) {
     let dt = p.dt;
     let mut max_d = 0.0f32;
+    for s in soldiers.iter_mut() {
+        s.wall_touch = false;
+    }
     for (s, v) in soldiers.iter().zip(desired) {
         if s.alive {
             max_d = max_d.max(v.length() * dt);
@@ -184,7 +187,9 @@ pub fn move_soldiers(
         for (s, v) in soldiers.iter_mut().zip(desired) {
             if s.alive {
                 s.pos += *v * (dt * inv_steps);
-                resolve_walls(&mut s.pos, p.radius, map);
+                if resolve_walls(&mut s.pos, p.radius, map) {
+                    s.wall_touch = true;
+                }
             }
         }
         // Soldier pushes, then walls again for the soldiers that were pushed: walls always win.

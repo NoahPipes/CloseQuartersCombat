@@ -28,6 +28,11 @@ pub struct Params {
     pub wounded_slowdown: bool,
     pub wounded_threshold: f32,
     pub wounded_factor: f32,
+    pub stamina: bool,
+    /// Stamina drained per second of sprinting (fraction of a full bar).
+    pub stamina_drain: f32,
+    pub stamina_regen: f32,
+    pub stamina_resume: f32,
 
     // Physics.
     pub max_substep: f32,
@@ -96,6 +101,7 @@ pub struct Params {
     pub margin: bool,
     pub rear_walls: bool,
     pub own_state: bool,
+    pub stamina_input: bool,
     /// (cos, sin) of each rear/side wall ray angle relative to the heading.
     pub rear_rays: Vec<(f32, f32)>,
     pub nav_lookahead: usize,
@@ -202,6 +208,7 @@ impl Params {
                 0
             }
             + if ex.own_state { 2 } else { 0 }
+            + if ex.stamina { 1 } else { 0 }
             + ex.memory;
         let n_outputs = BASE_OUTPUTS + ex.memory;
         Params {
@@ -223,6 +230,10 @@ impl Params {
             wounded_slowdown: s.wounded_slowdown,
             wounded_threshold: s.wounded_threshold_hp as f32,
             wounded_factor: s.wounded_speed_factor as f32,
+            stamina: s.stamina,
+            stamina_drain: (1.0 / s.stamina_sprint_s) as f32,
+            stamina_regen: (1.0 / s.stamina_regen_s) as f32,
+            stamina_resume: s.stamina_resume as f32,
             max_substep: cfg.physics.max_substep_m as f32,
             collision_iterations: cfg.physics.collision_iterations.max(1),
             mag_capacity: w.mag_capacity,
@@ -277,6 +288,7 @@ impl Params {
             margin: ex.margin,
             rear_walls: ex.rear_walls,
             own_state: ex.own_state,
+            stamina_input: ex.stamina,
             rear_rays: if ex.rear_walls {
                 se.rear_wall_angles_deg
                     .iter()
@@ -428,6 +440,9 @@ impl Params {
         if self.own_state {
             v.push("own_speed".into());
             v.push("recoil_bloom".into());
+        }
+        if self.stamina_input {
+            v.push("stamina".into());
         }
         for i in 0..self.memory {
             v.push(format!("memory_in_{}", i + 1));

@@ -129,3 +129,13 @@ default fitness weights, red hit puffs with a "reduce gore" toggle).
   checkpoints and champions are incompatible: start a fresh run folder. `quick_test.toml` and the code
   defaults keep the old layout so the bundled human-play champion still loads. With larger networks a
   mutation rate near 0.05 may work better than the default.
+
+* **Stamina and wall contact (owner request).** Trained brains sprinted constantly and pushed against walls.
+  `soldier.stamina` adds a bar (default off): it drains while sprinting, refills otherwise, and once empty
+  sprint is blocked until `stamina_resume`. Holding sprint continuously gives about 25% sprint time with the
+  defaults (4 s drain, 12 s refill, resume at 25%); it caps the average, and the brain still decides when
+  to use it (optional `sensors.extra.stamina` input). `fitness.wall_contact` charges per second a soldier
+  is pushed out of a wall by the movement step, which includes sliding along a wall while pushing into it
+  but not standing next to one. Both default to off, so existing configs, replays and checkpoints are
+  unchanged. Adding the stamina input changes the genome size, so use a fresh run folder. Not done: an
+  absolute x/y or edge-distance input (raw coordinates tie a brain to one map layout).

@@ -4,7 +4,7 @@ use cqc_core::config::FitnessConfig;
 use cqc_core::match_runner::{MatchResult, TeamStats};
 use serde::Serialize;
 
-pub const TERM_NAMES: [&str; 10] = [
+pub const TERM_NAMES: [&str; 11] = [
     "result",
     "kills",
     "damage_dealt",
@@ -15,18 +15,19 @@ pub const TERM_NAMES: [&str; 10] = [
     "win_speed",
     "no_target_shots",
     "draw",
+    "wall_contact",
 ];
 
 /// Weighted fitness contributions of one team in one match.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Serialize)]
-pub struct Terms(pub [f64; 10]);
+pub struct Terms(pub [f64; 11]);
 
 impl Terms {
     pub fn total(&self) -> f64 {
         self.0.iter().sum()
     }
     pub fn add(&mut self, o: &Terms) {
-        for i in 0..10 {
+        for i in 0..11 {
             self.0[i] += o.0[i];
         }
     }
@@ -52,7 +53,7 @@ pub fn score(
     own: &TeamStats,
     max_ticks: u32,
 ) -> Terms {
-    let mut t = [0.0; 10];
+    let mut t = [0.0; 11];
     let won = r.winner == Some(team);
     let drew = r.winner.is_none();
     t[0] = if won {
@@ -73,6 +74,7 @@ pub fn score(
         t[7] = f.win_speed_bonus * (1.0 - r.end_tick as f64 / max_ticks as f64).max(0.0);
     }
     t[8] = f.no_target_shot * own.shots_no_target as f64;
+    t[10] = f.wall_contact * own.wall_contact_s as f64;
     Terms(t)
 }
 
@@ -107,6 +109,17 @@ mod tests {
         assert_eq!(t.0[5], -20.0);
         assert_eq!(t.0[6], 30.0);
         assert!((t.0[7] - 10.0).abs() < 1e-9);
+        assert_eq!(t.0[10], 0.0, "wall contact is off by default");
+        let f2 = FitnessConfig {
+            wall_contact: -0.5,
+            ..FitnessConfig::default()
+        };
+        let st2 = TeamStats {
+            wall_contact_s: 8.0,
+            ..Default::default()
+        };
+        let t2 = score(&f2, &r, 0, &st2, 5400);
+        assert!((t2.0[10] + 4.0).abs() < 1e-9);
         let loser = score(&f, &r, 1, &TeamStats::default(), 5400);
         assert_eq!(loser.total(), 0.0);
         let draw = MatchResult { winner: None, ..r };

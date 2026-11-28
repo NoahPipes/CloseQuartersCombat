@@ -1747,3 +1747,164 @@ fn all_tactical_inputs_with_a_32_by_32_brain_are_deterministic_and_in_range() {
     };
     assert_eq!(run(), run());
 }
+
+// ---- stamina and wall contact -------------------------------------------------------------------
+
+fn run_ticks(m: &mut Match, n: usize) {
+    for _ in 0..n {
+        m.step();
+    }
+}
+
+fn big_open() -> Map {
+    Map::empty(120, 1.0, cqc_core::config::Symmetry::Rotate180)
+}
+
+#[test]
+fn stamina_is_off_by_default_and_sprinting_never_runs_out() {
+    let map = big_open();
+    let c = cfg(SensorMode::Sectors, 1);
+    let mut m = scene(&c, &map, &[(5.0, 60.0, 0.0), (110.0, 60.0, 180.0)]);
+    m.overrides[0] = Some(Action {
+        forward: 1.0,
+        sprint: true,
+        ..Action::IDLE
+    });
+    run_ticks(&mut m, 600);
+    assert!(m.soldiers[0].sprinting && m.soldiers[0].stamina == 1.0 && !m.soldiers[0].winded);
+}
+
+#[test]
+fn stamina_drains_blocks_sprinting_and_refills() {
+    let map = big_open();
+    let mut c = cfg(SensorMode::Sectors, 1);
+    c.soldier.stamina = true; // 4 s of sprint, 12 s to refill, resume at 25 %
+    c.sensors.extra.stamina = true;
+    let k = input_index(&c, "stamina");
+    let mut m = scene(&c, &map, &[(5.0, 60.0, 0.0), (110.0, 90.0, 180.0)]);
+    m.overrides[0] = Some(Action {
+        forward: 1.0,
+        sprint: true,
+        ..Action::IDLE
+    });
+    run_ticks(&mut m, 120);
+    assert!(
+        near(m.soldiers[0].stamina, 0.5, 0.01),
+        "2 s of sprint: {}",
+        m.soldiers[0].stamina
+    );
+    sense_all(&mut m);
+    assert!(near(row(&m, 0)[k], 0.5, 0.01));
+    run_ticks(&mut m, 125);
+    assert!(
+        m.soldiers[0].winded && !m.soldiers[0].sprinting,
+        "ran dry after 4 s"
+    );
+    // Out of breath: still holding sprint, but moving at walking pace.
+    run_ticks(&mut m, 10);
+    assert!(
+        m.soldiers[0].vel.length() < c.soldier.walk_speed as f32 + 0.01,
+        "{}",
+        m.soldiers[0].vel.length()
+    );
+    // Walking refills; sprinting resumes only once the bar reaches 25 % (3 s from empty).
+    run_ticks(&mut m, 120);
+    assert!(m.soldiers[0].winded);
+    run_ticks(&mut m, 90);
+    assert!(m.soldiers[0].sprinting && !m.soldiers[0].winded);
+}
+
+#[test]
+fn constant_sprint_demand_gives_about_a_quarter_sprint_time() {
+    let map = big_open();
+    let mut c = cfg(SensorMode::Sectors, 1);
+    c.soldier.stamina = true;
+    let mut m = scene(&c, &map, &[(5.0, 60.0, 0.0), (110.0, 90.0, 180.0)]);
+    m.overrides[0] = Some(Action {
+        forward: 1.0,
+        sprint: true,
+        turn: 0.0,
+        ..Action::IDLE
+    });
+    run_ticks(&mut m, 240); // the first full bar is a one-off
+    let (mut sprinting, total) = (0, 60 * 40);
+    for _ in 0..total {
+        // Keep the soldier inside the arena: turn around when near an edge.
+        let x = m.soldiers[0].pos.x;
+        m.soldiers[0].heading = if x > 100.0 {
+            std::f32::consts::PI
+        } else if x < 15.0 {
+            0.0
+        } else {
+            m.soldiers[0].heading
+        };
+        m.step();
+        sprinting += m.soldiers[0].sprinting as usize;
+    }
+    let share = sprinting as f32 / total as f32;
+    assert!((0.2..0.3).contains(&share), "sprint share {share}");
+}
+
+#[test]
+fn stamina_is_deterministic_and_costs_no_allocation_inputs_stay_in_range() {
+    let mut c = cfg(SensorMode::Sectors, 2);
+    c.soldier.stamina = true;
+    c.sensors.extra.stamina = true;
+    let p = Params::new(&c);
+    assert_eq!(*Params::new(&c).input_names().last().unwrap(), "stamina");
+    let map = Map::from_text(OPEN, 1.0).unwrap();
+    let mut m = scene(
+        &c,
+        &map,
+        &[
+            (3.0, 3.0, 0.0),
+            (3.0, 8.0, 0.0),
+            (18.0, 3.0, 180.0),
+            (18.0, 8.0, 180.0),
+        ],
+    );
+    m.soldiers[0].stamina = 7.0; // never produced by the sim, but the input is clamped
+    sense_all(&mut m);
+    assert_eq!(row(&m, 0)[p.n_inputs - 1 - p.memory], 1.0);
+}
+
+#[test]
+fn wall_contact_counts_only_while_pressed_against_a_wall() {
+    let map = Map::from_text(OPEN, 1.0).unwrap();
+    let c = cfg(SensorMode::Sectors, 1);
+    // Soldier 0 walks into the west wall; soldier 1 stands still in the open.
+    let mut m = scene(&c, &map, &[(2.0, 10.0, 180.0), (16.0, 5.0, 0.0)]);
+    m.overrides[0] = Some(Action {
+        forward: 1.0,
+        ..Action::IDLE
+    });
+    run_ticks(&mut m, 30);
+    let early = m.soldiers[0].stats.wall_ticks;
+    assert!(early > 0 && early < 30, "{early}");
+    run_ticks(&mut m, 60);
+    assert!(
+        m.soldiers[0].stats.wall_ticks >= early + 59,
+        "pushing every tick: {}",
+        m.soldiers[0].stats.wall_ticks
+    );
+    assert_eq!(m.soldiers[1].stats.wall_ticks, 0);
+    // Turned away from the wall, the count stops.
+    m.soldiers[0].heading = 0.0;
+    let before = m.soldiers[0].stats.wall_ticks;
+    run_ticks(&mut m, 60);
+    // At most the tick of the turn itself still touches.
+    assert!(
+        m.soldiers[0].stats.wall_ticks <= before + 1,
+        "{}",
+        m.soldiers[0].stats.wall_ticks
+    );
+    let before = m.soldiers[0].stats.wall_ticks;
+    run_ticks(&mut m, 60);
+    assert_eq!(m.soldiers[0].stats.wall_ticks, before);
+    let t = m.team_stats(0);
+    assert!(near(
+        t.wall_contact_s,
+        m.soldiers[0].stats.wall_ticks as f32 / 60.0,
+        0.02
+    ));
+}

@@ -1,0 +1,79 @@
+# STAGE 1 of the two-stage curriculum (see docs/DECISIONS.md and docs/HELLBENDER.md).
+# Train on the original 30 x 30 arena against the scripted bot until the win rate vs baseline
+# is clearly rising (commonly several hundred to a few thousand generations), then continue
+# the same run on the full arena with curriculum_stage2.toml:
+#   cqc-sim resume RUN --config configs/curriculum_stage2.toml --allow-config-change
+# Baseline training configuration (SPEC 15.2). Any key left out takes its default.
+# Run `cqc-sim validate-config configs/baseline.toml` to print every effective value.
+
+[run]
+name = "stamina"
+seed = 20261125
+threads = 0                 # 0 = auto (SLURM_CPUS_PER_TASK or all cores)
+time_budget = "8h"       # stop and checkpoint before this much wall time
+checkpoint_every_minutes = 5
+keep_checkpoints = 5
+
+[map]
+grid_size = 30              # stage 1: small arena so soldiers meet and learn to shoot
+tile_size_m = 1.0
+wall_density_min = 0.12
+wall_density_max = 0.20
+block_gap = 1
+spawn_depth = 3
+symmetry = "rotate180"      # or "mirror_x"
+forbid_spawn_los = true
+max_attempts = 2000
+
+[match]
+soldiers_per_team = 10
+tick_rate_hz = 60
+brain_interval_ticks = 4
+max_duration_s = 90          # 0 = 3 s per arena metre (90 s for 30 m)
+
+[sensors]
+mode = "hybrid"             # sectors (no blind gaps) + thin rays for precise aim; or "sectors" / "rays"
+thin_rays = 3               # hybrid: thin enemy and friend rays around the centre
+thin_spacing_deg = 4.0
+rays_per_set = 5
+fov_deg = 120
+max_range_m = 40
+
+[sensors.extra]
+memory = 10                 # owner answer Q7: recurrent memory units allowed
+bearing = true              # angle + closeness of the closest visible enemies and friends
+bearing_count = 2           # ... the two closest of each
+time_left = true            # remaining match time
+role = true                 # static spawn slot (lets soldiers specialise)
+nav = true                  # compass + distance along the walkable route to the enemy side
+enemy_motion = true         # nearest enemy: facing me? sideways speed?
+last_seen = true            # where the last enemy sighting was, and how recent
+command_source = true       # direction/closeness of the last heard command
+margin = true               # alive and HP margin vs the enemy team
+rear_walls = true           # wall distance behind and beside me
+own_state = true            # own speed and recoil spread
+stamina = true               # remaining sprint stamina (needs soldier.stamina = true)
+
+[network]
+hidden = [32, 32]
+hidden_activation = "tanh"
+
+[ga]
+population = 100
+baseline_matches = 4        # fight the scripted bot for fitness: gives a gradient to climb
+
+[replay]
+every = 25
+debug_channel = true
+
+# Sprinting is limited by a stamina bar: 4 s of sprint from full, 12 s to refill. Once empty, sprint is
+# blocked until the bar is back to 25 %. Held down all the time, that is about a quarter of the match.
+[soldier]
+stamina = true
+stamina_sprint_s = 4.0
+stamina_regen_s = 12.0
+stamina_resume = 0.25
+
+# Small penalty per second spent pressed against a wall (it shows up as "wall_contact" in the logs).
+[fitness]
+wall_contact = -0.1

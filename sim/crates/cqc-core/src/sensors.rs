@@ -433,6 +433,10 @@ pub fn sense_one(
         };
         b += 2;
     }
+    if p.stamina_input {
+        row[b] = me.stamina.clamp(0.0, 1.0);
+        b += 1;
+    }
     row[b..b + p.memory].copy_from_slice(memory);
     (seen, (en_found > 0).then(|| soldiers[en[0].2].pos))
 }

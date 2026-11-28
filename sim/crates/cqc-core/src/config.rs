@@ -180,6 +180,14 @@ pub struct SoldierConfig {
     pub wounded_slowdown: bool,
     pub wounded_threshold_hp: f64,
     pub wounded_speed_factor: f64,
+    /// Stamina limits sprinting: it drains while sprinting and refills otherwise. Off by default.
+    pub stamina: bool,
+    /// Seconds of continuous sprinting from a full bar to empty.
+    pub stamina_sprint_s: f64,
+    /// Seconds to refill an empty bar while not sprinting.
+    pub stamina_regen_s: f64,
+    /// After running dry, sprinting is blocked until the bar has refilled to this fraction.
+    pub stamina_resume: f64,
 }
 
 impl Default for SoldierConfig {
@@ -196,6 +204,10 @@ impl Default for SoldierConfig {
             wounded_slowdown: false,
             wounded_threshold_hp: 30.0,
             wounded_speed_factor: 0.7,
+            stamina: false,
+            stamina_sprint_s: 4.0,
+            stamina_regen_s: 12.0,
+            stamina_resume: 0.25,
         }
     }
 }
@@ -332,6 +344,8 @@ pub struct SensorExtra {
     pub rear_walls: bool,
     /// Own speed and current recoil spread (2 inputs).
     pub own_state: bool,
+    /// Remaining stamina (0 to 1). Only meaningful with `soldier.stamina = true`.
+    pub stamina: bool,
     /// Number of recurrent (Elman) memory units (SPEC 11.4). Owner answer Q7: enabled.
     pub memory: usize,
 }
@@ -358,6 +372,7 @@ impl Default for SensorExtra {
             margin: false,
             rear_walls: false,
             own_state: false,
+            stamina: false,
             memory: 4,
         }
     }
@@ -641,6 +656,8 @@ pub struct FitnessConfig {
     pub survivor_on_win: f64,
     pub win_speed_bonus: f64,
     pub no_target_shot: f64,
+    /// Per second spent pressed against a wall (use a negative number).
+    pub wall_contact: f64,
 }
 
 impl Default for FitnessConfig {
@@ -657,6 +674,7 @@ impl Default for FitnessConfig {
             survivor_on_win: 5.0,
             win_speed_bonus: 20.0,
             no_target_shot: 0.0,
+            wall_contact: 0.0,
         }
     }
 }
@@ -823,6 +841,12 @@ impl Config {
         }
         if s.max_hp <= 0.0 {
             e.push("soldier.max_hp must be positive".into());
+        }
+        if s.stamina_sprint_s <= 0.0 || s.stamina_regen_s <= 0.0 {
+            e.push("soldier.stamina_sprint_s and stamina_regen_s must be positive".into());
+        }
+        if !(0.0..=1.0).contains(&s.stamina_resume) {
+            e.push("soldier.stamina_resume must be between 0 and 1".into());
         }
         let n = self.match_.soldiers_per_team;
         if n == 0 {

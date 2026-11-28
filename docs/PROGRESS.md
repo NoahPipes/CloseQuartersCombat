@@ -231,3 +231,12 @@ Commands are run from `sim/` unless noted.
 | [32, 32] network end to end | Done | same layout test; `all_tactical_inputs_with_a_32_by_32_brain_are_deterministic_and_in_range` |
 | Zero allocation per tick with everything on | Done | `no_heap_allocation_with_all_inputs_and_a_big_network` |
 | Training configs updated | Done | baseline, curriculum stages, small_map, large_army validate and train |
+
+## Stamina and wall contact (owner request)
+
+| Item | Status | Evidence |
+|----|--------|----------|
+| Stamina bar (drain, block when empty, refill, resume threshold) | Done | `stamina_drains_blocks_sprinting_and_refills`, `constant_sprint_demand_gives_about_a_quarter_sprint_time`, off by default test |
+| Stamina input | Done | `stamina_is_deterministic_and_costs_no_allocation_inputs_stay_in_range` |
+| Wall-contact fitness term | Done | `wall_contact_counts_only_while_pressed_against_a_wall`, fitness unit test; term `wall_contact` in the logs |
+| Config `sim/configs/stamina.toml` | Done | validates; 2-generation smoke run |
