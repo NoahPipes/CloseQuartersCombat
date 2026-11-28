@@ -3,11 +3,11 @@
 # Submit from the repository root:   sbatch scripts/hellbender/train.sbatch
 # The first job starts a new run; later jobs resume it from the latest checkpoint.
 #SBATCH --job-name=cqc-train
-#SBATCH --time=05:00:00
+#SBATCH --time=08:00:00
 #SBATCH --nodes=1
 #SBATCH --ntasks=1
-#SBATCH --cpus-per-task=32          # adjust to the partition
-#SBATCH --mem=8G
+#SBATCH --cpus-per-task=100          # adjust to the partition
+#SBATCH --mem=32G
 #SBATCH --signal=B:USR1@600         # SIGUSR1 10 minutes before the time limit
 #SBATCH --output=runs/%x-%j.out
 ##SBATCH --partition=<check the Hellbender documentation>

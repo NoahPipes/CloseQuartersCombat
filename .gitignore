@@ -7,3 +7,5 @@
 /sim/runs/
 *.tmp
 .DS_Store
+best.json
+best_vs_baseline.cqr
