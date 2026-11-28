@@ -91,3 +91,36 @@ fn no_heap_allocation_per_tick() {
         "baseline vs baseline (combat)"
     );
 }
+
+#[test]
+fn no_heap_allocation_with_all_inputs_and_a_big_network() {
+    use cqc_core::config::SensorMode;
+    let mut cfg = Config::default();
+    cfg.map.grid_size = 40;
+    cfg.sensors.mode = SensorMode::Hybrid;
+    let e = &mut cfg.sensors.extra;
+    e.bearing = true;
+    e.sounds = true;
+    e.hit_direction = true;
+    e.time_left = true;
+    e.role = true;
+    e.nav = true;
+    e.enemy_motion = true;
+    e.last_seen = true;
+    e.command_source = true;
+    e.margin = true;
+    e.rear_walls = true;
+    e.own_state = true;
+    e.memory = 10;
+    cfg.network.hidden = vec![32, 32];
+    let g0 = Genome::random(&cfg, "a".into(), 0, &mut Rng::new(1));
+    let g1 = Genome::random(&cfg, "b".into(), 0, &mut Rng::new(2));
+    assert_eq!(
+        count_steady_state(
+            [ControllerSpec::Brain(&g0), ControllerSpec::Brain(&g1)],
+            &cfg,
+            3
+        ),
+        0
+    );
+}

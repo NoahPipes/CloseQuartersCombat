@@ -315,6 +315,23 @@ pub struct SensorExtra {
     pub sound_slots: usize,
     /// Direction (same encoding) and strength of the last bullet that hit this soldier (2 inputs).
     pub hit_direction: bool,
+    /// Static "which slot in the line am I" (0..1), so identical brains can specialise by role (1 input).
+    pub role: bool,
+    /// Navigation compass: direction along the shortest walkable route to the enemy side, and the
+    /// remaining distance (2 inputs). Uses the map layout, which soldiers are assumed to know.
+    pub nav: bool,
+    /// For the nearest visible enemy: is it facing me, and its sideways speed (2 inputs).
+    pub enemy_motion: bool,
+    /// Direction to where an enemy was last seen, how far, and how recently (3 inputs).
+    pub last_seen: bool,
+    /// Direction to, and closeness of, whoever sent the last command this soldier heard (2 inputs).
+    pub command_source: bool,
+    /// Score margin: surviving soldiers and total HP, mine minus theirs (2 inputs). Global information.
+    pub margin: bool,
+    /// Wall distances at `sensors.rear_wall_angles_deg` (side and rear, one input each).
+    pub rear_walls: bool,
+    /// Own speed and current recoil spread (2 inputs).
+    pub own_state: bool,
     /// Number of recurrent (Elman) memory units (SPEC 11.4). Owner answer Q7: enabled.
     pub memory: usize,
 }
@@ -333,6 +350,14 @@ impl Default for SensorExtra {
             sounds: false,
             sound_slots: 2,
             hit_direction: false,
+            role: false,
+            nav: false,
+            enemy_motion: false,
+            last_seen: false,
+            command_source: false,
+            margin: false,
+            rear_walls: false,
+            own_state: false,
             memory: 4,
         }
     }
@@ -350,6 +375,13 @@ pub struct SensorConfig {
     pub thin_rays: usize,
     /// Hybrid mode: angle between adjacent thin rays, degrees.
     pub thin_spacing_deg: f64,
+    /// `extra.rear_walls`: angles (degrees, 0 = straight ahead, positive = clockwise/right) of the
+    /// extra wall rays, 1 to 8 of them.
+    pub rear_wall_angles_deg: Vec<f64>,
+    /// `extra.nav`: the compass looks this many tiles ahead along the route (smoother bends).
+    pub nav_lookahead_tiles: usize,
+    /// `extra.last_seen`: the "how recently" input fades from 1 to 0 over this long.
+    pub last_seen_decay_s: f64,
     pub team_health_mode: TeamHealthMode,
     pub extra: SensorExtra,
 }
@@ -363,6 +395,9 @@ impl Default for SensorConfig {
             max_range_m: 40.0,
             thin_rays: 3,
             thin_spacing_deg: 4.0,
+            rear_wall_angles_deg: vec![-160.0, -100.0, 100.0, 160.0],
+            nav_lookahead_tiles: 4,
+            last_seen_decay_s: 8.0,
             team_health_mode: TeamHealthMode::All,
             extra: SensorExtra::default(),
         }
@@ -828,6 +863,14 @@ impl Config {
         }
         if se.fov_deg <= 0.0 || se.fov_deg > 360.0 {
             e.push("sensors.fov_deg must be in (0, 360]".into());
+        }
+        if se.rear_wall_angles_deg.is_empty()
+            || se.rear_wall_angles_deg.len() > 8
+            || se.nav_lookahead_tiles == 0
+            || se.nav_lookahead_tiles > 50
+            || se.last_seen_decay_s <= 0.0
+        {
+            e.push("sensors.rear_wall_angles_deg needs 1 to 8 angles, nav_lookahead_tiles 1..=50 and last_seen_decay_s > 0".into());
         }
         if se.thin_rays == 0 || se.thin_rays > 15 || se.thin_spacing_deg <= 0.0 {
             e.push("sensors.thin_rays must be in 1..=15 and thin_spacing_deg positive".into());

@@ -21,6 +21,7 @@ pub mod geom;
 pub mod map;
 pub mod match_runner;
 pub mod math;
+pub mod nav;
 pub mod params;
 pub mod physics;
 pub mod replay;

@@ -222,3 +222,12 @@ Commands are run from `sim/` unless noted.
 | Determinism and brain transfer at 100 v 100 | Done | `large_matches_are_deterministic_and_brains_trained_small_transfer` |
 | Visualizer | Done | compact team panels, cone/ring declutter; unit tests `parser_large.test.ts`, e2e `large.spec.ts`; a 16 MB, 15,224-frame 100 v 100 replay loads in about 0.3 s |
 | Performance | Measured | 100 v 100 on 100 x 100: about 2,300 ticks/s per core (18,000-tick match in about 8 s) with nobody dying |
+
+## Tactical inputs and big network (owner request)
+
+| Item | Status | Evidence |
+|----|--------|----------|
+| Inputs: role, nav compass, enemy facing/sideways speed, last-seen, command source, margin, rear walls, own speed/recoil | Done | tests `tactical_input_layout_and_big_network_size`, `role_slot_...`, `compass_follows_...`, `enemy_motion_...`, `last_seen_memory_...`, `command_source_...`, `score_margin_...`, `rear_walls_...`, `own_state_...`; nav unit tests in `nav.rs` |
+| [32, 32] network end to end | Done | same layout test; `all_tactical_inputs_with_a_32_by_32_brain_are_deterministic_and_in_range` |
+| Zero allocation per tick with everything on | Done | `no_heap_allocation_with_all_inputs_and_a_big_network` |
+| Training configs updated | Done | baseline, curriculum stages, small_map, large_army validate and train |

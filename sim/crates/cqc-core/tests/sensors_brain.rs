@@ -10,7 +10,7 @@ use cqc_core::map::gen::generate;
 use cqc_core::map::Map;
 use cqc_core::match_runner::Match;
 use cqc_core::params::Params;
-use cqc_core::replay::HashRecorder;
+use cqc_core::replay::{HashRecorder, Recorder};
 use cqc_core::rng::Rng;
 use cqc_core::sensors::sense_all;
 
@@ -1223,4 +1223,527 @@ fn continuous_sprinting_keeps_refreshing_the_sound() {
     }
     sense_all(&mut m);
     assert_eq!(sound_row(&m).0, [0.5, 0.0]);
+}
+
+// ---- tactical inputs: role, compass, enemy motion, last seen, command source, margin, rear walls,
+// own state --------------------------------------------------------------------------------------
+
+fn tactical_cfg(per_team: usize) -> Config {
+    let mut c = cfg(SensorMode::Sectors, per_team);
+    let e = &mut c.sensors.extra;
+    e.role = true;
+    e.nav = true;
+    e.enemy_motion = true;
+    e.last_seen = true;
+    e.command_source = true;
+    e.margin = true;
+    e.rear_walls = true;
+    e.own_state = true;
+    c
+}
+
+fn input_index(c: &Config, name: &str) -> usize {
+    Params::new(c)
+        .input_names()
+        .iter()
+        .position(|n| n == name)
+        .unwrap_or_else(|| panic!("no input {name}"))
+}
+
+/// `scene`, then make the cached heading vectors match the headings set by the scene.
+fn scene_fwd<'a>(c: &Config, map: &'a Map, place: &[(f32, f32, f32)]) -> Match<'a> {
+    let mut m = scene(c, map, place);
+    for s in m.soldiers.iter_mut() {
+        s.fwd = Vec2::from_angle(s.heading);
+    }
+    m
+}
+
+#[test]
+fn tactical_input_layout_and_big_network_size() {
+    let c = tactical_cfg(2);
+    let p = Params::new(&c);
+    // 15 + 6 (sector, scalars) + role 1 + nav 2 + motion 2 + last seen 3 + command 2 + margin 2 + rear 4 + own 2.
+    assert_eq!(p.n_inputs, 21 + 1 + 2 + 2 + 3 + 2 + 2 + 4 + 2);
+    let names = p.input_names();
+    assert_eq!(names.len(), p.n_inputs);
+    let order = [
+        "role_slot",
+        "nav_bearing",
+        "nav_distance",
+        "enemy_facing_me",
+        "enemy_sideways_speed",
+        "last_seen_bearing",
+        "last_seen_near",
+        "last_seen_recent",
+        "command_bearing",
+        "command_near",
+        "margin_alive",
+        "margin_hp",
+        "rear_wall_1",
+        "rear_wall_2",
+        "rear_wall_3",
+        "rear_wall_4",
+        "own_speed",
+        "recoil_bloom",
+    ];
+    assert_eq!(&names[21..39], &order);
+    // A 32 x 32 hidden network over these inputs.
+    let mut big = c.clone();
+    big.network.hidden = vec![32, 32];
+    let p = Params::new(&big);
+    let arch = cqc_core::brain::Arch::from_params(&p);
+    assert_eq!(
+        arch.param_count(),
+        p.n_inputs * 32 + 32 + 32 * 32 + 32 + 32 * p.n_outputs + p.n_outputs
+    );
+    let g = Genome::random(&big, genome_id(0, 0), 0, &mut Rng::new(1));
+    assert_eq!(g.weights.len(), arch.param_count());
+    g.check_compatible(&p).unwrap();
+    // Fewer or more rear rays follow the configured angles.
+    let mut c2 = tactical_cfg(2);
+    c2.sensors.rear_wall_angles_deg = vec![180.0];
+    assert_eq!(Params::new(&c2).n_inputs, p.n_inputs - 3);
+    c2.sensors.rear_wall_angles_deg = vec![];
+    assert!(c2.validate().is_err());
+}
+
+#[test]
+fn role_slot_is_the_static_position_in_the_team_line() {
+    let map = Map::from_text(OPEN, 1.0).unwrap();
+    let c = tactical_cfg(4);
+    let place: Vec<(f32, f32, f32)> = (0..8)
+        .map(|i| (3.0 + i as f32, 3.0 + (i % 4) as f32 * 4.0, 0.0))
+        .collect();
+    let mut m = scene_fwd(&c, &map, &place);
+    sense_all(&mut m);
+    let k = input_index(&c, "role_slot");
+    for i in 0..8 {
+        let expect = (i % 4) as f32 / 3.0;
+        assert!(
+            approx(row(&m, i)[k], expect),
+            "soldier {i}: {} vs {expect}",
+            row(&m, i)[k]
+        );
+    }
+    let one = tactical_cfg(1);
+    let mut m = scene_fwd(&one, &map, &[(3.5, 3.5, 0.0), (15.5, 15.5, 180.0)]);
+    sense_all(&mut m);
+    assert_eq!(row(&m, 0)[input_index(&one, "role_slot")], 0.5);
+}
+
+/// 20 x 20 map: a wall across column x = 10 from row 3 to row 18 leaves a gap at rows 1 and 2.
+const DETOUR: &str = "\
+####################
+#..................#
+#..................#
+#.........#........#
+#.........#........#
+#.........#........#
+#.........#........#
+#.........#........#
+#.........#........#
+#.........#........#
+#.........#........#
+#.........#........#
+#.........#........#
+#.........#........#
+#.........#........#
+#.........#........#
+#.........#........#
+#.........#........#
+#.........#........#
+####################
+";
+
+#[test]
+fn compass_follows_the_walkable_route_around_walls() {
+    let map = Map::from_text(DETOUR, 1.0).unwrap();
+    let c = tactical_cfg(2);
+    let (kb, kd) = (
+        input_index(&c, "nav_bearing"),
+        input_index(&c, "nav_distance"),
+    );
+    // Blue 0 on the left, far below the gap, facing east. The enemy side is on the right, but the wall
+    // is in the way: the compass points up and to the right (counterclockwise of east).
+    let mut m = scene_fwd(
+        &c,
+        &map,
+        &[
+            (5.5, 15.5, 0.0),
+            (3.0, 3.0, 0.0),
+            (17.0, 10.0, 180.0),
+            (17.0, 14.0, 180.0),
+        ],
+    );
+    sense_all(&mut m);
+    let r = row(&m, 0);
+    assert!(
+        r[kb] > 0.25 && r[kb] < 0.48,
+        "bearing {} should be between north and east",
+        r[kb]
+    );
+    // Longer than the straight 11 tiles because of the detour via the gap.
+    assert!(r[kd] > 25.0 / 40.0 * 0.5, "remaining distance {}", r[kd]);
+    // Heading north, the same route is dead ahead-right; at the goal the compass falls back to the enemy direction.
+    let mut m = scene_fwd(
+        &c,
+        &map,
+        &[
+            (17.5, 10.5, 0.0),
+            (3.0, 3.0, 0.0),
+            (17.0, 14.0, 180.0),
+            (17.0, 15.0, 180.0),
+        ],
+    );
+    sense_all(&mut m);
+    let r = row(&m, 0);
+    assert!(
+        approx(r[kb], 0.5) && r[kd] == 0.0,
+        "blue already in the red zone: {} {}",
+        r[kb],
+        r[kd]
+    );
+    // Red heads west (its enemy side is the left): facing west, the fallback is dead ahead.
+    let mut m = scene_fwd(
+        &c,
+        &map,
+        &[
+            (3.0, 3.0, 0.0),
+            (3.0, 9.0, 0.0),
+            (2.5, 10.5, 180.0),
+            (17.0, 14.0, 180.0),
+        ],
+    );
+    sense_all(&mut m);
+    let r = row(&m, 2);
+    assert!(
+        approx(r[kb], 0.5) && r[kd] == 0.0,
+        "red already in the blue zone: {} {}",
+        r[kb],
+        r[kd]
+    );
+}
+
+#[test]
+fn enemy_motion_reports_facing_and_sideways_speed() {
+    let map = Map::from_text(OPEN, 1.0).unwrap();
+    let c = tactical_cfg(2);
+    let (kf, ks) = (
+        input_index(&c, "enemy_facing_me"),
+        input_index(&c, "enemy_sideways_speed"),
+    );
+    let place = [
+        (5.5, 5.5, 0.0),
+        (3.0, 18.0, 0.0),
+        (13.5, 5.5, 180.0),
+        (19.0, 18.0, 180.0),
+    ];
+    // The enemy faces me and runs sideways (+y, clockwise from my point of view) at half sprint speed.
+    let mut m = scene_fwd(&c, &map, &place);
+    m.soldiers[2].vel = Vec2::new(0.0, 2.5);
+    sense_all(&mut m);
+    assert!(approx(row(&m, 0)[kf], 1.0), "facing {}", row(&m, 0)[kf]);
+    assert!(approx(row(&m, 0)[ks], 0.75), "sideways {}", row(&m, 0)[ks]);
+    // Facing away and standing still; running the other way is below the neutral 0.5.
+    let mut place2 = place;
+    place2[2].2 = 0.0;
+    let mut m = scene_fwd(&c, &map, &place2);
+    sense_all(&mut m);
+    assert!(approx(row(&m, 0)[kf], 0.0) && approx(row(&m, 0)[ks], 0.5));
+    m.soldiers[2].vel = Vec2::new(0.0, -5.0);
+    sense_all(&mut m);
+    assert!(approx(row(&m, 0)[ks], 0.0));
+    // Running straight at me is no sideways motion; nobody visible gives neutral values.
+    m.soldiers[2].vel = Vec2::new(-5.0, 0.0);
+    sense_all(&mut m);
+    assert!(approx(row(&m, 0)[ks], 0.5));
+    m.soldiers[2].alive = false;
+    sense_all(&mut m);
+    assert_eq!((row(&m, 0)[kf], row(&m, 0)[ks]), (0.5, 0.5));
+}
+
+#[test]
+fn last_seen_memory_points_at_the_sighting_and_fades() {
+    let map = Map::from_text(OPEN, 1.0).unwrap();
+    let c = tactical_cfg(2);
+    let (kb, kn, kr) = (
+        input_index(&c, "last_seen_bearing"),
+        input_index(&c, "last_seen_near"),
+        input_index(&c, "last_seen_recent"),
+    );
+    let mut m = scene_fwd(
+        &c,
+        &map,
+        &[
+            (5.5, 5.5, 0.0),
+            (3.0, 18.0, 0.0),
+            (13.5, 5.5, 180.0),
+            (19.0, 18.0, 180.0),
+        ],
+    );
+    // Before any sighting: nothing.
+    m.soldiers[2].alive = false;
+    sense_all(&mut m);
+    assert_eq!(
+        (row(&m, 0)[kb], row(&m, 0)[kn], row(&m, 0)[kr]),
+        (0.5, 0.0, 0.0)
+    );
+    // Seeing the enemy 8 m ahead: dead ahead, close 0.8, recent 1.
+    m.soldiers[2].alive = true;
+    sense_all(&mut m);
+    let r = row(&m, 0);
+    assert!(
+        approx(r[kb], 0.5) && approx(r[kn], 0.8) && approx(r[kr], 1.0),
+        "{} {} {}",
+        r[kb],
+        r[kn],
+        r[kr]
+    );
+    // The enemy disappears (dies) and two seconds pass: the memory remains, fading over 8 s.
+    m.soldiers[2].alive = false;
+    for o in m.overrides.iter_mut() {
+        *o = Some(Action::IDLE);
+    }
+    for _ in 0..120 {
+        m.step();
+    }
+    sense_all(&mut m);
+    let r = row(&m, 0);
+    assert!(
+        approx(r[kb], 0.5) && approx(r[kn], 0.8),
+        "still points at the sighting: {} {}",
+        r[kb],
+        r[kn]
+    );
+    assert!(near(r[kr], 1.0 - 120.0 / 480.0, 0.01), "recent {}", r[kr]);
+    // The bearing is in the world frame: turning to face south puts the sighting on the left.
+    m.soldiers[0].heading = std::f32::consts::FRAC_PI_2;
+    sense_all(&mut m);
+    assert!(approx(row(&m, 0)[kb], 0.25), "{}", row(&m, 0)[kb]);
+    // After the decay time it is no longer recent.
+    for _ in 0..400 {
+        m.step();
+    }
+    sense_all(&mut m);
+    assert_eq!(row(&m, 0)[kr], 0.0);
+}
+
+#[test]
+fn command_source_points_at_the_speaker() {
+    let map = Map::from_text(OPEN, 1.0).unwrap();
+    let c = tactical_cfg(2);
+    let (kb, kn) = (
+        input_index(&c, "command_bearing"),
+        input_index(&c, "command_near"),
+    );
+    // Blue 1 speaks from 6 m north of Blue 0, who faces east.
+    let mut m = scene_fwd(
+        &c,
+        &map,
+        &[
+            (10.5, 15.5, 0.0),
+            (10.5, 9.5, 0.0),
+            (19.0, 3.0, 180.0),
+            (19.0, 18.0, 180.0),
+        ],
+    );
+    sense_all(&mut m);
+    assert_eq!(
+        (row(&m, 0)[kb], row(&m, 0)[kn]),
+        (0.5, 0.0),
+        "nothing heard yet"
+    );
+    m.overrides[1] = Some(Action {
+        command: 2,
+        ..Action::IDLE
+    });
+    m.step();
+    m.overrides[1] = Some(Action::IDLE);
+    sense_all(&mut m);
+    let r = row(&m, 0);
+    assert!(
+        near(r[kb], 0.25, 0.01),
+        "north is a quarter turn to the left: {}",
+        r[kb]
+    );
+    assert!(
+        near(r[kn], 0.4, 0.02),
+        "closeness (1 - 6/10) times the fading strength: {}",
+        r[kn]
+    );
+    // It fades with the heard-command strength (1 s).
+    for _ in 0..70 {
+        m.step();
+    }
+    sense_all(&mut m);
+    assert_eq!((row(&m, 0)[kb], row(&m, 0)[kn]), (0.5, 0.0));
+}
+
+#[test]
+fn score_margin_is_seen_from_each_teams_point_of_view() {
+    let map = Map::from_text(OPEN, 1.0).unwrap();
+    let c = tactical_cfg(2);
+    let (ka, kh) = (
+        input_index(&c, "margin_alive"),
+        input_index(&c, "margin_hp"),
+    );
+    let mut m = scene_fwd(
+        &c,
+        &map,
+        &[
+            (3.0, 3.0, 0.0),
+            (3.0, 8.0, 0.0),
+            (18.0, 3.0, 180.0),
+            (18.0, 8.0, 180.0),
+        ],
+    );
+    m.soldiers[2].alive = false;
+    m.soldiers[2].hp = 0.0;
+    m.soldiers[3].hp = 50.0;
+    sense_all(&mut m);
+    // Blue: 2 alive vs 1 (+0.5 of the team size), HP 200 vs 50 (+0.75): encoded (x + 1) / 2.
+    assert!(
+        approx(row(&m, 0)[ka], 0.75) && approx(row(&m, 0)[kh], 0.875),
+        "{} {}",
+        row(&m, 0)[ka],
+        row(&m, 0)[kh]
+    );
+    // Red's view is the mirror image.
+    assert!(
+        approx(row(&m, 3)[ka], 0.25) && approx(row(&m, 3)[kh], 0.125),
+        "{} {}",
+        row(&m, 3)[ka],
+        row(&m, 3)[kh]
+    );
+    // Even teams read the neutral 0.5.
+    m.soldiers[2].alive = true;
+    m.soldiers[2].hp = 100.0;
+    m.soldiers[3].hp = 100.0;
+    sense_all(&mut m);
+    assert!(approx(row(&m, 0)[ka], 0.5) && approx(row(&m, 0)[kh], 0.5));
+}
+
+#[test]
+fn rear_walls_measure_the_configured_angles_relative_to_the_heading() {
+    let map = Map::from_text(OPEN, 1.0).unwrap();
+    let c = tactical_cfg(2);
+    let k0 = input_index(&c, "rear_wall_1");
+    let heading = 35f32.to_radians();
+    let pos = Vec2::new(8.5, 12.5);
+    let mut m = scene_fwd(
+        &c,
+        &map,
+        &[
+            (pos.x, pos.y, 35.0),
+            (3.0, 3.0, 0.0),
+            (18.0, 3.0, 180.0),
+            (18.0, 18.0, 180.0),
+        ],
+    );
+    sense_all(&mut m);
+    for (k, deg) in [-160.0f32, -100.0, 100.0, 160.0].iter().enumerate() {
+        let dir = Vec2::from_angle(heading + deg.to_radians());
+        let t = map.raycast(pos, dir, 40.0).map(|h| h.t);
+        let expect = 1.0 - t.unwrap_or(40.0).min(40.0) / 40.0;
+        assert!(
+            near(row(&m, 0)[k0 + k], expect, 0.002),
+            "ray {k} ({deg} deg): {} vs {expect}",
+            row(&m, 0)[k0 + k]
+        );
+    }
+    assert!(row(&m, 0)[k0..k0 + 4]
+        .iter()
+        .all(|v| (0.0..=1.0).contains(v) && *v > 0.0));
+}
+
+#[test]
+fn own_state_reports_speed_and_recoil_spread() {
+    let map = Map::from_text(OPEN, 1.0).unwrap();
+    let c = tactical_cfg(2);
+    let (ks, kr) = (
+        input_index(&c, "own_speed"),
+        input_index(&c, "recoil_bloom"),
+    );
+    let mut m = scene_fwd(
+        &c,
+        &map,
+        &[
+            (5.5, 5.5, 0.0),
+            (3.0, 18.0, 0.0),
+            (19.0, 3.0, 180.0),
+            (19.0, 18.0, 180.0),
+        ],
+    );
+    sense_all(&mut m);
+    assert_eq!((row(&m, 0)[ks], row(&m, 0)[kr]), (0.0, 0.0));
+    m.soldiers[0].vel = Vec2::new(2.5, 0.0);
+    m.soldiers[0].recoil_bloom = 3f32.to_radians();
+    sense_all(&mut m);
+    assert!(approx(row(&m, 0)[ks], 0.5) && approx(row(&m, 0)[kr], 0.5));
+    m.soldiers[0].vel = Vec2::new(9.0, 0.0);
+    m.soldiers[0].recoil_bloom = 99.0;
+    sense_all(&mut m);
+    assert!(
+        row(&m, 0)[ks] == 1.0 && row(&m, 0)[kr] == 1.0,
+        "clamped to 1"
+    );
+}
+
+#[test]
+fn all_tactical_inputs_with_a_32_by_32_brain_are_deterministic_and_in_range() {
+    let mut c = Config::default();
+    c.map.grid_size = 40;
+    c.sensors.mode = SensorMode::Hybrid;
+    {
+        let e = &mut c.sensors.extra;
+        e.bearing = true;
+        e.bearing_count = 2;
+        e.sounds = true;
+        e.hit_direction = true;
+        e.time_left = true;
+        e.role = true;
+        e.nav = true;
+        e.enemy_motion = true;
+        e.last_seen = true;
+        e.command_source = true;
+        e.margin = true;
+        e.rear_walls = true;
+        e.own_state = true;
+        e.memory = 10;
+    }
+    c.network.hidden = vec![32, 32];
+    let p = Params::new(&c);
+    let g = Genome::random(&c, genome_id(0, 0), 0, &mut Rng::new(31));
+    let map = generate(&c, 9);
+    let run = || {
+        let mut m = Match::new(
+            &c,
+            &map,
+            5,
+            [
+                ControllerSpec::Brain(&g).build(&c, &p, 5, 0),
+                ControllerSpec::Baseline.build(&c, &p, 5, 1),
+            ],
+        );
+        let mut rec = HashRecorder::default();
+        for _ in 0..900 {
+            if m.step() {
+                break;
+            }
+            if m.is_brain_tick() {
+                for r in m.inputs.chunks(p.n_inputs) {
+                    assert!(
+                        r[..p.n_inputs - 10]
+                            .iter()
+                            .all(|v| v.is_finite() && (0.0..=1.0).contains(v)),
+                        "input out of range: {r:?}"
+                    );
+                }
+            }
+            rec.frame(&m);
+        }
+        rec.frame_hashes
+    };
+    assert_eq!(run(), run());
 }

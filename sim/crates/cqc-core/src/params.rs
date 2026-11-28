@@ -87,6 +87,19 @@ pub struct Params {
     pub sound_hear_friendly: bool,
     pub sound_min_audible: f32,
     pub hit_decay_per_s: f32,
+    /// Extra inputs (see `SensorExtra`).
+    pub role: bool,
+    pub nav: bool,
+    pub enemy_motion: bool,
+    pub last_seen: bool,
+    pub command_source: bool,
+    pub margin: bool,
+    pub rear_walls: bool,
+    pub own_state: bool,
+    /// (cos, sin) of each rear/side wall ray angle relative to the heading.
+    pub rear_rays: Vec<(f32, f32)>,
+    pub nav_lookahead: usize,
+    pub last_seen_decay_ticks: f32,
     /// Half the field of view, radians.
     pub fov_half: f32,
     pub rays: usize,
@@ -177,6 +190,18 @@ impl Params {
             + if ex.bearing { 4 * ex.bearing_count } else { 0 }
             + if ex.sounds { 2 * ex.sound_slots } else { 0 }
             + if ex.hit_direction { 2 } else { 0 }
+            + usize::from(ex.role)
+            + if ex.nav { 2 } else { 0 }
+            + if ex.enemy_motion { 2 } else { 0 }
+            + if ex.last_seen { 3 } else { 0 }
+            + if ex.command_source { 2 } else { 0 }
+            + if ex.margin { 2 } else { 0 }
+            + if ex.rear_walls {
+                se.rear_wall_angles_deg.len()
+            } else {
+                0
+            }
+            + if ex.own_state { 2 } else { 0 }
             + ex.memory;
         let n_outputs = BASE_OUTPUTS + ex.memory;
         Params {
@@ -244,6 +269,27 @@ impl Params {
             sound_hear_friendly: cfg.sound.hear_friendly,
             sound_min_audible: cfg.sound.min_audible as f32,
             hit_decay_per_s: 1.0 / cfg.sound.hit_decay_s as f32,
+            role: ex.role,
+            nav: ex.nav,
+            enemy_motion: ex.enemy_motion,
+            last_seen: ex.last_seen,
+            command_source: ex.command_source,
+            margin: ex.margin,
+            rear_walls: ex.rear_walls,
+            own_state: ex.own_state,
+            rear_rays: if ex.rear_walls {
+                se.rear_wall_angles_deg
+                    .iter()
+                    .map(|&a| {
+                        let r = d2r(a);
+                        (crate::math::cos(r), crate::math::sin(r))
+                    })
+                    .collect()
+            } else {
+                Vec::new()
+            },
+            nav_lookahead: se.nav_lookahead_tiles,
+            last_seen_decay_ticks: (se.last_seen_decay_s * cfg.match_.tick_rate_hz as f64) as f32,
             fov_half: fov / 2.0,
             rays,
             ray_angles,
@@ -351,6 +397,37 @@ impl Params {
         if self.hit_direction {
             v.push("hit_bearing".into());
             v.push("hit_strength".into());
+        }
+        if self.role {
+            v.push("role_slot".into());
+        }
+        if self.nav {
+            v.push("nav_bearing".into());
+            v.push("nav_distance".into());
+        }
+        if self.enemy_motion {
+            v.push("enemy_facing_me".into());
+            v.push("enemy_sideways_speed".into());
+        }
+        if self.last_seen {
+            v.push("last_seen_bearing".into());
+            v.push("last_seen_near".into());
+            v.push("last_seen_recent".into());
+        }
+        if self.command_source {
+            v.push("command_bearing".into());
+            v.push("command_near".into());
+        }
+        if self.margin {
+            v.push("margin_alive".into());
+            v.push("margin_hp".into());
+        }
+        for k in 0..self.rear_rays.len() {
+            v.push(format!("rear_wall_{}", k + 1));
+        }
+        if self.own_state {
+            v.push("own_speed".into());
+            v.push("recoil_bloom".into());
         }
         for i in 0..self.memory {
             v.push(format!("memory_in_{}", i + 1));

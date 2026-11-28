@@ -51,6 +51,8 @@ pub struct MatchResult {
 
 pub struct Match<'a> {
     pub p: Params,
+    /// Navigation fields toward the enemy side, per team (built when `sensors.extra.nav` is on).
+    pub nav: Option<[crate::nav::NavField; 2]>,
     pub map: &'a Map,
     pub soldiers: Vec<Soldier>,
     /// Current tick (0 = initial state after spawning).
@@ -168,6 +170,15 @@ impl<'a> Match<'a> {
         // and a bullet lives at most range / speed seconds.
         let life = p.bullet_range / p.bullet_speed;
         let per_soldier = (life / p.shot_interval.max(p.dt)).ceil() as usize + 2;
+        let nav = if p.nav {
+            let depth = p.spawn.depth;
+            Some([
+                crate::nav::NavField::build(map, &crate::nav::enemy_side_goals(map, 0, depth)),
+                crate::nav::NavField::build(map, &crate::nav::enemy_side_goals(map, 1, depth)),
+            ])
+        } else {
+            None
+        };
         Match {
             bullets: Vec::with_capacity(n * per_soldier),
             next_bullet_id: 0,
@@ -177,6 +188,7 @@ impl<'a> Match<'a> {
             last_step_was_brain: false,
             sensed_alive: vec![false; n],
             timing: None,
+            nav,
             inputs: vec![0.0; n * p.n_inputs],
             raw_outputs: vec![0.0; n * p.n_outputs],
             memory: vec![0.0; n * p.memory],
@@ -618,6 +630,7 @@ impl<'a> Match<'a> {
                 continue;
             }
             self.soldiers[j].heard[(command - 1) as usize] = 1.0;
+            self.soldiers[j].command_src = pos;
             crate::event::mask_set(&mut mask, j);
         }
         let s = &mut self.soldiers[speaker];

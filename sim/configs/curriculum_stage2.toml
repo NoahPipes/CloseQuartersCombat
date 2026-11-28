@@ -41,9 +41,18 @@ max_range_m = 40
 memory = 4                  # owner answer Q7: recurrent memory units allowed
 bearing = true              # angle + closeness of the closest visible enemies and friends
 bearing_count = 2           # ... the two closest of each
+time_left = true            # remaining match time
+role = true                 # static spawn slot (lets soldiers specialise)
+nav = true                  # compass + distance along the walkable route to the enemy side
+enemy_motion = true         # nearest enemy: facing me? sideways speed?
+last_seen = true            # where the last enemy sighting was, and how recent
+command_source = true       # direction/closeness of the last heard command
+margin = true               # alive and HP margin vs the enemy team
+rear_walls = true           # wall distance behind and beside me
+own_state = true            # own speed and recoil spread
 
 [network]
-hidden = [16]
+hidden = [32, 32]
 hidden_activation = "tanh"
 
 [ga]
